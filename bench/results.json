@@ -1,0 +1,94 @@
+{
+ "machine": "AMD Ryzen 5 2600 Six-Core Processor, Windows_NT 10.0.26300, Node 24.22.1",
+ "runs": 9,
+ "bytes": {
+  "program": 815616,
+  "wasm": 227913
+ },
+ "cases": {
+  "five small emails, check": {
+   "program_ms": [
+    17.8,
+    24.23,
+    21.08,
+    21.75,
+    18.2,
+    19.4,
+    17.68,
+    16.78,
+    16.64
+   ],
+   "wasm_ms": [
+    1.98,
+    2.06,
+    1.96,
+    1.34,
+    1.5,
+    1.65,
+    1.08,
+    1.11,
+    0.98
+   ],
+   "sha256": {
+    "program": "6f9517ba381cc98f1f5223025c566a7a3326f2e750e816d03108ff58234e4096",
+    "wasm": "a4d15205a062135746ed79d6d0dcbff827ff737b8b4c94866629975d51761d3c"
+   }
+  },
+  "six Mailchimp templates, check": {
+   "program_ms": [
+    27.28,
+    28.37,
+    30.56,
+    29.69,
+    31.83,
+    29.14,
+    30.89,
+    29.54,
+    29.46
+   ],
+   "wasm_ms": [
+    12.9,
+    13.01,
+    14,
+    12.74,
+    13.54,
+    13.57,
+    17.09,
+    13.27,
+    14.08
+   ],
+   "sha256": {
+    "program": "bc66cc0309884f0e1850ef026a920585f4ac7c1d2076b12e61da570dd9d15319",
+    "wasm": "a486d8f914008362535d6b2be09878cba7fec306cedbcefe31e385fc9a884b79"
+   }
+  },
+  "largest template, preview": {
+   "program_ms": [
+    19.03,
+    18.08,
+    18.42,
+    17.65,
+    18.01,
+    19.12,
+    16.92,
+    16.6,
+    19.06
+   ],
+   "wasm_ms": [
+    4.46,
+    2.89,
+    2.63,
+    2.58,
+    3.95,
+    2.6,
+    2.6,
+    2.76,
+    2.64
+   ],
+   "sha256": {
+    "program": "9716e529ea010ebbbd3c2cab22df91990fca9c569d6ee77f7e2c46cdf11d22e7",
+    "wasm": "ec2b6e09b1989c5e3faa9cbda79b35f0909dd85073a0b6e37041b51fde0452d1"
+   }
+  }
+ }
+}

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>outlooked</title>
+<meta name="description" content="Paste an HTML email and see what classic Outlook does to it.">
+<style>
+:root{--bg:#eef0f2;--panel:#fff;--ink:#1b1f24;--dim:#5f6871;--line:#d5d9dd;--accent:#1b1f24;--on:#fff;--bad:#b3261e;--mid:#8a5a00;--pick:#e4eefb}
+@media(prefers-color-scheme:dark){:root{--bg:#15181b;--panel:#1e2226;--ink:#e9ebed;--dim:#98a1a9;--line:#343a40;--accent:#e9ebed;--on:#15181b;--bad:#ff8a80;--mid:#eab355;--pick:#26364a}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",sans-serif;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 380px}
+nav{grid-column:1/3;display:flex;gap:8px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0 auto 0 0;white-space:nowrap}
+button,.act{font:inherit;font-size:14px;font-weight:600;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 13px;cursor:pointer;display:inline-block;white-space:nowrap;text-decoration:none}
+.main{background:var(--accent);color:var(--on);border-color:var(--accent)}
+[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.tabs{display:flex}.tabs button{border-radius:0;margin-left:-1px}.tabs button:first-child{border-radius:6px 0 0 6px}.tabs button:last-child{border-radius:0 6px 6px 0}
+button:focus-visible,label:focus-within,textarea:focus-visible,a:focus-visible{outline:2px solid #3b82c4;outline-offset:1px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;min-height:0;min-width:0}
+main[data-view=outlook],main[data-view=code]{grid-template-columns:1fr}
+section{display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+section h2{font-size:13px;font-weight:600;margin:0;padding:7px 12px;color:var(--dim);background:var(--panel);border-bottom:1px solid var(--line)}
+iframe{flex:1;border:0;width:100%;background:#fff}
+textarea{flex:1;border:0;resize:none;padding:12px;width:100%;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--panel);color:var(--ink);tab-size:2;outline-offset:-3px!important}
+main[data-view=both] #code,main[data-view=outlook] #code,main[data-view=outlook] #mail,main[data-view=code] #mail,main[data-view=code] #word{display:none}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;min-height:0}
+#sum{padding:16px 18px;border-bottom:1px solid var(--line);font-weight:600;font-size:17px;line-height:1.3}
+ul{list-style:none;margin:0;padding:0}
+li{padding:13px 18px;border-bottom:1px solid var(--line)}
+li b{font-size:13px}li b.breaks{color:var(--bad)}li b.differs{color:var(--mid)}li b.note{color:var(--dim)}
+li p{margin:2px 0 0;overflow-wrap:anywhere}li .fix{color:var(--dim)}
+li code{display:block;font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--dim);margin-top:4px;overflow-wrap:anywhere}
+li .line{font:inherit;font-size:13px;font-weight:400;padding:0;border:0;background:none;color:var(--dim);text-decoration:underline;margin-left:6px}
+body.drag main{outline:3px solid var(--accent);outline-offset:-6px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+@media(max-width:900px){body{height:auto;min-height:100%;grid-template:auto auto auto/minmax(0,1fr)}nav{grid-column:1;flex-wrap:wrap;position:sticky;top:0;z-index:1}.tabs{order:1;width:100%}.tabs button{flex:1}main{grid-template-columns:1fr;height:auto}main section{height:62vh}aside{border-left:0;border-top:1px solid var(--line);overflow:visible}}
+</style>
+<nav>
+  <h1>outlooked</h1>
+  <div class="tabs" role="group" aria-label="View"><button data-v="both">Compare</button><button data-v="outlook">Outlook</button><button data-v="code">Code</button></div>
+  <button id="demo">Example</button>
+  <label class="act main">Open a file<input id="pick" type="file" accept=".html,.htm,.eml"></label>
+</nav>
+<main data-view="code">
+  <section id="mail"><h2>Your email in a browser</h2><iframe title="Your email" sandbox="allow-popups"></iframe></section>
+  <section id="word"><h2>In classic Outlook</h2><iframe title="In classic Outlook" sandbox="allow-popups"></iframe></section>
+  <section id="code"><h2><label for="text">HTML of your email</label></h2><textarea id="text" spellcheck="false" placeholder="Paste the HTML of an email here, or drop an .html or .eml file anywhere."></textarea></section>
+</main>
+<aside><div id="sum" role="status">Paste an email to see what Outlook does to it</div><ul id="list"><li><p class="fix">Classic Outlook for Windows draws mail with Word, not with a browser. Everything happens on your computer; only pictures named in the email are loaded from where they are.</p></li></ul></aside>
+<script>
+"use strict";
+const $=i=>document.getElementById(i),main=document.querySelector("main"),frames=document.querySelectorAll("iframe");
+let engine,wait;
+function view(v){main.dataset.view=v;document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==v))}
+document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>view(b.dataset.v));view("code");
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;e.textContent=x;return e};
+
+async function run(bytes,fill){
+  let r,get;
+  try{
+    const e=engine??=(await WebAssembly.instantiate(await(await fetch("outlooked.wasm")).arrayBuffer(),{})).instance.exports;
+    const at=e.room(bytes.length);new Uint8Array(e.memory.buffer,at,bytes.length).set(bytes);e.make();
+    get=i=>new TextDecoder().decode(new Uint8Array(e.memory.buffer,e.out(i)>>>0,e.len(i)));
+    r=JSON.parse(get(0));
+  }catch{engine=null;r={error:"this could not be read"}}
+  if(r.error){$("sum").textContent="Not shown: "+r.error;$("list").replaceChildren();return false}
+  if(fill)$("text").value=get(2);
+  frames[0].srcdoc=get(2);frames[1].srcdoc=get(1);
+  const n=l=>r.findings.filter(f=>f.level==l).length,b=n("breaks"),d=n("differs");
+  $("sum").textContent=b?`${b} thing${b>1?"s":""} break${b>1?"":"s"} in Outlook`:d?`Holds together, with ${d} small difference${d>1?"s":""}`:"Looks the same in Outlook";
+  $("list").replaceChildren(...r.findings.map(f=>{
+    const li=el("li"),b=el("b",f.level,{breaks:"Breaks",differs:"Differs",note:"Note"}[f.level]);li.append(b);
+    f.lines.slice(0,6).forEach(l=>{const a=el("button","line","line "+l);a.onclick=()=>jump(l);li.append(a)});
+    if(f.lines.length>6)li.append(el("span","fix",` and ${f.lines.length-6} more`));
+    li.append(el("p","",f.text[0].toUpperCase()+f.text.slice(1)));
+    if(f.fix)li.append(el("p","fix","Fix: "+f.fix));
+    li.append(el("code","",f.example));return li;
+  }));
+  return true;
+}
+function jump(l){
+  view("code");const t=$("text"),s=t.value.split("\n"),at=s.slice(0,l-1).reduce((a,x)=>a+x.length+1,0);
+  t.focus();t.setSelectionRange(at,at+(s[l-1]??"").length);
+  // Wrapped lines make the height uneven: measure up to the line.
+  const m=t.cloneNode();m.style.cssText=`position:absolute;visibility:hidden;height:0;flex:none;width:${t.clientWidth}px`;m.value=t.value.slice(0,at);t.after(m);t.scrollTop=m.scrollHeight-t.clientHeight/2;m.remove();
+}
+const typed=()=>new TextEncoder().encode($("text").value);
+$("text").oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>run(typed()),250)};
+$("text").onpaste=()=>{if(!$("text").value)setTimeout(async()=>{clearTimeout(wait);if(await run(typed()))view("both")})};
+const take=async f=>{if(f&&await run(new Uint8Array(await f.arrayBuffer()),true))view("both")};
+$("pick").onchange=e=>{take(e.target.files[0]);e.target.value=""};
+addEventListener("dragover",e=>{e.preventDefault();document.body.classList.add("drag")});
+addEventListener("dragleave",e=>{if(!e.relatedTarget)document.body.classList.remove("drag")});
+addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("drag");take(e.dataTransfer.files[0])});
+$("demo").onclick=async()=>{if(await run(new TextEncoder().encode(`<!doctype html>
+<html>
+<head>
+<style>
+  body { margin: 0; background: #eef1f5; font-family: 'Segoe UI', Arial, sans-serif; color: #24303c; }
+  .card { max-width: 560px; margin: 24px auto; background: #ffffff; border-radius: 12px; padding: 32px; }
+  .plans { display: flex; gap: 16px; }
+  .plan { flex: 1; background: #f4f7fb; border-radius: 8px; padding: 16px; }
+  .button { display: inline-block; background: #1f6feb; color: #ffffff; padding: 14px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1 style="margin: 0 0 12px; font-size: 26px">Your trial ends on Friday</h1>
+    <p style="line-height: 1.6; margin: 0 0 20px">Pick a plan to keep your projects. Nothing is deleted if you wait.</p>
+    <div class="plans">
+      <div class="plan"><b>Solo</b><br>5 projects<br>$8 a month</div>
+      <div class="plan"><b>Team</b><br>No limit<br>$20 a month</div>
+    </div>
+    <p style="margin: 24px 0 0"><a class="button" href="https://example.com">Choose a plan</a></p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-top: 24px"><tr>
+      <td>Questions? Just reply to this email.</td>
+    </tr></table>
+  </div>
+</body>
+</html>
+`),true))view("both")};
+</script>
+</html>

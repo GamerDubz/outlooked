@@ -1,0 +1,9 @@
+# For agents
+
+- `outlooked FILE --json` prints one line for each file: `breaks` (a count) and `findings` (code, level, lines, example, text, fix).
+- Exit code 0: fine; 1: something breaks (with `--strict` also when it differs); 2: a file could not be read.
+- Fix the `breaks` first. `-o x.png` (or the MCP tool `show`) gives a picture to check the result with.
+- `src/dom.rs` reads HTML and conditional comments, `src/css.rs` the part of CSS that Word knows, `src/word.rs` applies Word's rules and
+  makes the findings (`FACTS`), `src/mail.rs` opens .eml, `src/shot.rs` takes pictures, `src/main.rs` is the command line and MCP server.
+- A new rule needs a measurement: add a case to `tools/cases7.py`, run it with Word, then `tools/compare.py`.
+- After a change: `bash build.sh`, `cargo test`, `cargo clippy --all-targets`, and `node tests/web.mjs` to compare the native and WASM builds.
