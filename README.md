@@ -21,10 +21,10 @@ Browser previews can load images referenced by the email.
 ## Install
 
 Download the program for Windows, Linux or macOS from the [releases](https://github.com/GamerDubz/outlooked/releases), unpack it and run it.
-Or build it with Rust 1.99 or newer:
+Or install it from [crates.io](https://crates.io/crates/outlooked) with Rust 1.99 or newer:
 
 ```
-cargo install --git https://github.com/GamerDubz/outlooked
+cargo install outlooked
 ```
 
 ## Use

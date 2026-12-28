@@ -8,6 +8,7 @@ keywords = ["email", "outlook", "html", "mcp", "wasm"]
 categories = ["command-line-utilities"]
 rust-version = "1.99"
 description = "Preview and check email HTML for classic Outlook"
+exclude = [".github", "bench", "tools"]
 
 [profile.release]
 opt-level = 3
