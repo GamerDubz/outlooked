@@ -1,0 +1,14 @@
+{
+  "name": "outlooked",
+  "description": "See what classic Outlook does to an HTML email, before you send it.",
+  "owner": {
+    "name": "GamerDubz"
+  },
+  "plugins": [
+    {
+      "name": "outlooked",
+      "source": "./",
+      "description": "See what classic Outlook does to an HTML email, before you send it."
+    }
+  ]
+}

@@ -282,3 +282,71 @@ fn damaged() {
     show(&"<p class=a>x".repeat(50_000));
     show(&format!("<style>{}</style>{}", ".a{".repeat(50_000), "<b>".repeat(50_000)));
 }
+
+#[test]
+fn rules_from_the_last_comparison_with_word() {
+    let b = body("<p style='color:#ff0000'><a href='http://a' style='color:inherit'>L</a></p>");
+    assert!(b.contains("color:#0000ff"), "{b}");
+    finds("<p><a href='http://a' style='color:inherit'>L</a></p>", "link-inherit");
+    // Without an address it is no link, and a span is none either.
+    clean("<p><a style='color:inherit'>L</a><span style='color:inherit'>L</span></p>");
+    let green = |sel: &str| body(&format!("<style>{sel}{{color:#00aa00}}</style><p><a class='k' href='http://a'>L</a></p>")).contains("#00aa00");
+    assert!(green("a:link") && green("a.k:link") && green("p a:link"));
+    assert!(!green(".k:link") && !green("a.k:visited"));
+}
+
+const WEB: &str = "<img src='https://example.com/a.png' width='300' height='100'><img src='//example.com/b.png'><img src='data:image/gif;base64,R0lGODlhAQABAAAAACw='><img src='local.png'>";
+
+#[test]
+fn pictures_on_the_web_wait_for_a_yes() {
+    use outlooked::{remote, show_with};
+    let s = show(WEB);
+    assert_eq!(s.remote, 2);
+    assert!(!s.html.contains("example.com") && s.html.contains("img-src data: blob:;") && s.html.contains("local.png"));
+    assert!(s.html.contains("width='300' height='100'"));
+    let s = show_with(WEB, true);
+    assert!(s.remote == 2 && s.html.contains("https://example.com/a.png") && s.html.contains("https://example.com/b.png") && s.html.contains("img-src http: https:"));
+
+    for away in ["http://a", " HTTPS://a", "//a/b", "\\\\server\\share\\a.png", "/\\a", "ht\ntps://a", "file://server/a.png", "ftp://a/b"] {
+        assert!(remote::is_remote(away), "{away}");
+    }
+    for here in ["a.png", "/a.png", "data:image/png;base64,", "cid:1", "file:///C:/a.png", ""] {
+        assert!(!remote::is_remote(here), "{here}");
+    }
+    // Paths to other computers in the network stay away even with a yes, as Windows would send them a name.
+    assert_eq!(remote::allowed("\\\\server\\a.png", true), None);
+
+    let page = "<!DOCTYPE html><html><head><base href='https://example.com/'><link rel=stylesheet href='https://example.com/a.css'></head><body background='https://example.com/bg.png'><IMG alt=\"a>b\" SRC=https://example.com/a.png srcset='https://example.com/2.png 2x'>text</body></html>";
+    let g = remote::guard(page, false);
+    assert!(g.starts_with("<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';img-src data: blob:;"), "{g}");
+    assert!(!g.contains("a.css") && !g.contains("<base") && !g.contains("a.png") && !g.contains("2.png") && g.contains("alt=\"a>b\"") && g.contains(">text<"), "{g}");
+    assert!(remote::guard(page, true).ends_with(&page[15..]));
+    // Broken tags end the page and nothing else.
+    for s in ["<img", "<", "<img src='https://a", "ä<img alt=\"", "<!doctype"] {
+        remote::guard(s, false);
+    }
+}
+
+/// Pictures need Edge or Chrome, so this one is left out where there is none.
+#[test]
+fn views_side_by_side() {
+    let dir = std::env::temp_dir().join(format!("outlooked-beside-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = |n: &str| dir.join(n).display().to_string();
+    let mail = |colour: &str| format!("<table width=300><tr><td height=60 bgcolor='#112233'></td></tr><tr><td height=100 bgcolor='{colour}'></td></tr></table>");
+    std::fs::write(p("a.html"), mail("#eeeeee")).unwrap();
+    std::fs::write(p("b.html"), mail("#cc2200")).unwrap();
+    let (code, _, err) = run(&[&p("a.html"), "--width", "400", "-o", &p("a.png")], "");
+    if err.contains("needs Edge or Chrome") {
+        return;
+    }
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(run(&[&p("b.html"), "--width", "400", "-o", &p("b.png")], "").0, 0);
+    let (_, same, _) = run(&[&p("a.html"), "--width", "400", "--outlook", &p("a.png"), "-o", &p("same.png")], "");
+    assert!(same.contains("100% looks like") && !same.contains("differs from"), "{same}");
+    let (_, other, _) = run(&[&p("a.html"), "--width", "400", "--outlook", &p("b.png"), "-o", &p("other.png")], "");
+    assert!(other.contains("differs from") && !other.contains("100% looks"), "{other}");
+    let (code, _, err) = run(&[&p("a.html"), "--outlook", &p("a.html"), "-o", &p("x.png")], "");
+    assert!(code == 2 && err.contains("not a PNG or JPEG"), "{err}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

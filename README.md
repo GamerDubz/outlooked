@@ -16,7 +16,7 @@ Classic Outlook for Windows does not draw mail with a browser but with Word. So 
 Times New Roman, and you only see it on a PC with Outlook. This program knows Word's rules. It rewrites your email so that any
 browser shows it the way Outlook would, and lists every change with its line and a fix.
 The Rust preview runs locally, with no account or Outlook installation.
-Browser previews can load images referenced by the email.
+Pictures from the web are not loaded until you ask, because loading them can tell the sender that somebody looked. Grey boxes stand in.
 
 ## Install
 
@@ -27,12 +27,29 @@ Or install it from [crates.io](https://crates.io/crates/outlooked) with Rust 1.9
 cargo install outlooked
 ```
 
+### As a plugin for Claude Code or Codex
+
+The plugin has the MCP server and a small skill that tells an agent how to work with it. The plugin needs the program: `outlooked` must be on the PATH, as `cargo install outlooked` puts it.
+
+```
+claude plugin marketplace add GamerDubz/outlooked
+claude plugin install outlooked@outlooked
+```
+
+```
+codex plugin marketplace add GamerDubz/outlooked
+codex plugin add outlooked@outlooked
+```
+
 ## Use
 
 ```
 outlooked mail.html                         what breaks, with lines and fixes
 outlooked mail.eml -o outlook.html          the email as Outlook shows it, for any browser
 outlooked mail.html -o outlook.png          the same as a picture (uses the Edge or Chrome on this computer)
+outlooked mail.html --beside -o look.png    next to it, the email as a browser shows it
+outlooked mail.html --outlook real.png -o look.png   and your screenshot of the real Outlook, with the places that differ
+outlooked mail.html -o outlook.png --images load the pictures from the web too
 outlooked dist/*.html --json --strict       for a build: exit code 1 if something breaks (--strict: or differs)
 outlooked serve                             the web page, on this computer: both versions side by side
 outlooked spec                              the rules, and every finding there is
@@ -42,14 +59,22 @@ outlooked spec                              the rules, and every finding there i
 `--local` to keep it to files in the current folder.
 
 **On a website:** put `web/index.html` and `web/outlooked.wasm` on any static host. Emails are read in the browser.
+Add a screenshot of the message in the real Outlook to see it next to both versions.
 The local server reports its app name, version, and readiness at `GET /health`.
 
 ## How well it works
 
-The comparison suite uses measurements from Word 16 for 345 test pages and
-emails. `tools/compare.py` matched 324 cases within its tolerances. The remaining
-21 differences include links, floated content, image layout, and offsets at
-125% display scaling. The script lists those differences by case.
+The comparison suite uses measurements from Word 16 for 406 test pages and emails: places, colours, fonts, sizes, borders and
+widths. `tools/compare.py` matches all of them within its tolerances (a few pixels). That says nothing about rules that no case covers.
+
+`tools/look.py mail.html look.png` compares whole pictures instead: the email in a browser, the preview, and what Word itself draws.
+
+### Compare with the real Outlook
+
+`--outlook SHOT.png` puts your screenshot next to the preview, cut to the message and at the same width (`--width`). It lines the two up,
+prints how much agrees, and marks the places that do not. Letters drawn a little differently do not count; a missing button or a wrong
+colour does. In a loop (look, fix the largest difference, look again) an agent can bring an email in order on its own; the skill in
+`skills/outlooked` describes it. The idea is from [Dream Loop](https://github.com/achimala/dream-loop).
 
 ## What it does not do
 
@@ -63,7 +88,7 @@ emails. `tools/compare.py` matched 324 cases within its tolerances. The remainin
 `bash build.sh` with Rust (made with 1.99) and the `wasm32-unknown-unknown` target. `cargo test` runs the tests; `FUZZ=100000 cargo test
 damaged` damages emails for longer. The checks against Word need Windows with Word,
 Chrome or Edge, and Python with `pywin32` and `playwright`:
-`python tools/cases1.py 0 25 quiet` (to `cases7.py`), `python tools/mails.py tests/mail/*.html`, then `python tools/compare.py target/probe/*.html`.
+`python tools/measure.py` measures all cases in about four minutes, then `python tools/compare.py target/probe/*.html target/mail/*.html` compares.
 Run `node tests/web.mjs` after building to compare native and WASM findings and
 rendered HTML on the same email inputs.
 
@@ -74,10 +99,10 @@ the browser version, already loaded, in Node 24.
 
 | | Program | WASM |
 |---|---:|---:|
-| Five small emails, check | 18.2 ms | 1.5 ms |
-| Six Mailchimp templates, check | 29.5 ms | 13.5 ms |
-| Largest template, preview | 18.1 ms | 2.6 ms |
-| Size on disk (Windows) | 796 KiB | 223 KiB |
+| Five small emails, check | 17.3 ms | 1.3 ms |
+| Six Mailchimp templates, check | 27.6 ms | 12.9 ms |
+| Largest template, preview | 17.3 ms | 2.8 ms |
+| Size on disk (Windows) | 844 KiB | 233 KiB |
 
 Run `node bench/bench.mjs` after building. It fetches the templates from Mailchimp's
 [Email Blueprints](https://github.com/mailchimp/email-blueprints), checks that no result has changed, and compares with `bench/results.json`,

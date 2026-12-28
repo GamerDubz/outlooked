@@ -18,12 +18,15 @@ button,.act{font:inherit;font-size:14px;font-weight:600;border-radius:6px;border
 .tabs{display:flex}.tabs button{border-radius:0;margin-left:-1px}.tabs button:first-child{border-radius:6px 0 0 6px}.tabs button:last-child{border-radius:0 6px 6px 0}
 button:focus-visible,label:focus-within,textarea:focus-visible,a:focus-visible{outline:2px solid #3b82c4;outline-offset:1px}
 main{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;min-height:0;min-width:0}
-main[data-view=outlook],main[data-view=code]{grid-template-columns:1fr}
+main.real:not([data-view=code]){grid-template-columns:1fr 1fr 1fr}main.real[data-view=outlook]{grid-template-columns:1fr 1fr}
+main[data-view=outlook]:not(.real),main[data-view=code]{grid-template-columns:1fr}
 section{display:flex;flex-direction:column;min-width:0;min-height:0;background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 section h2{font-size:13px;font-weight:600;margin:0;padding:7px 12px;color:var(--dim);background:var(--panel);border-bottom:1px solid var(--line)}
 iframe{flex:1;border:0;width:100%;background:#fff}
 textarea{flex:1;border:0;resize:none;padding:12px;width:100%;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--panel);color:var(--ink);tab-size:2;outline-offset:-3px!important}
-main[data-view=both] #code,main[data-view=outlook] #code,main[data-view=outlook] #mail,main[data-view=code] #mail,main[data-view=code] #word{display:none}
+main[data-view=both] #code,main[data-view=outlook] #code,main[data-view=outlook] #mail,main[data-view=code] #mail,main[data-view=code] #word,main[data-view=code] #real,main:not(.real) #real{display:none}
+#real div{flex:1;overflow:auto}#real img{display:block;max-width:100%}
+#web{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}#web[hidden]{display:none}
 aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;min-height:0}
 #sum{padding:16px 18px;border-bottom:1px solid var(--line);font-weight:600;font-size:17px;line-height:1.3}
 ul{list-style:none;margin:0;padding:0}
@@ -34,39 +37,47 @@ li code{display:block;font:12px/1.45 ui-monospace,Consolas,monospace;color:var(-
 li .line{font:inherit;font-size:13px;font-weight:400;padding:0;border:0;background:none;color:var(--dim);text-decoration:underline;margin-left:6px}
 body.drag main{outline:3px solid var(--accent);outline-offset:-6px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-@media(max-width:900px){body{height:auto;min-height:100%;grid-template:auto auto auto/minmax(0,1fr)}nav{grid-column:1;flex-wrap:wrap;position:sticky;top:0;z-index:1}.tabs{order:1;width:100%}.tabs button{flex:1}main{grid-template-columns:1fr;height:auto}main section{height:62vh}aside{border-left:0;border-top:1px solid var(--line);overflow:visible}}
+.short{display:none}
+@media(max-width:560px){.long{display:none}.short{display:inline}}
+@media(max-width:900px){body{height:auto;min-height:100%;grid-template:auto auto auto/minmax(0,1fr)}nav{grid-column:1;flex-wrap:wrap;position:sticky;top:0;z-index:1}.tabs{order:1;width:100%}.tabs button{flex:1}main,main.real:not([data-view=code]),main.real[data-view=outlook]{grid-template-columns:1fr;height:auto}main section{height:62vh}aside{border-left:0;border-top:1px solid var(--line);overflow:visible}}
 </style>
 <nav>
   <h1>outlooked</h1>
   <div class="tabs" role="group" aria-label="View"><button data-v="both">Compare</button><button data-v="outlook">Outlook</button><button data-v="code">Code</button></div>
   <button id="demo">Example</button>
-  <label class="act main">Open a file<input id="pick" type="file" accept=".html,.htm,.eml"></label>
+  <label class="act" title="Put a screenshot of the message in the real Outlook next to it"><span class="long">Add screenshot</span><span class="short">Screenshot</span><input id="shot" type="file" accept="image/png,image/jpeg"></label>
+  <label class="act main"><span class="long">Open a file</span><span class="short">Open</span><input id="pick" type="file" accept=".html,.htm,.eml"></label>
 </nav>
 <main data-view="code">
   <section id="mail"><h2>Your email in a browser</h2><iframe title="Your email" sandbox="allow-popups"></iframe></section>
   <section id="word"><h2>In classic Outlook</h2><iframe title="In classic Outlook" sandbox="allow-popups"></iframe></section>
+  <section id="real"><h2>Your screenshot of Outlook</h2><div><img alt="Your screenshot of the message in Outlook"></div></section>
   <section id="code"><h2><label for="text">HTML of your email</label></h2><textarea id="text" spellcheck="false" placeholder="Paste the HTML of an email here, or drop an .html or .eml file anywhere."></textarea></section>
 </main>
-<aside><div id="sum" role="status">Paste an email to see what Outlook does to it</div><ul id="list"><li><p class="fix">Classic Outlook for Windows draws mail with Word, not with a browser. Everything happens on your computer; only pictures named in the email are loaded from where they are.</p></li></ul></aside>
+<aside><div id="sum" role="status">Paste an email to see what Outlook does to it</div><div id="web" hidden><span></span><button>Load</button></div><ul id="list"><li><p class="fix">Classic Outlook for Windows draws mail with Word, not with a browser. Everything happens on your computer. Pictures from the web stay unloaded until you ask for them, because loading them can tell the sender.</p></li></ul></aside>
 <script>
 "use strict";
 const $=i=>document.getElementById(i),main=document.querySelector("main"),frames=document.querySelectorAll("iframe");
-let engine,wait;
+let engine,wait,last,images=false,screenshot;
 function view(v){main.dataset.view=v;document.querySelectorAll("[data-v]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v==v))}
 document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>view(b.dataset.v));view("code");
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;e.textContent=x;return e};
 
 async function run(bytes,fill){
+  // Each new email starts without its pictures from the web.
+  if(fill)images=false;last=bytes;
   let r,get;
   try{
     const e=engine??=(await WebAssembly.instantiate(await(await fetch("outlooked.wasm")).arrayBuffer(),{})).instance.exports;
-    const at=e.room(bytes.length);new Uint8Array(e.memory.buffer,at,bytes.length).set(bytes);e.make();
+    const at=e.room(bytes.length);new Uint8Array(e.memory.buffer,at,bytes.length).set(bytes);e.make(images?1:0);
     get=i=>new TextDecoder().decode(new Uint8Array(e.memory.buffer,e.out(i)>>>0,e.len(i)));
     r=JSON.parse(get(0));
   }catch{engine=null;r={error:"this could not be read"}}
-  if(r.error){$("sum").textContent="Not shown: "+r.error;$("list").replaceChildren();return false}
+  if(r.error){$("sum").textContent="Not shown: "+r.error;$("list").replaceChildren();$("web").hidden=true;return false}
   if(fill)$("text").value=get(2);
-  frames[0].srcdoc=get(2);frames[1].srcdoc=get(1);
+  frames[0].srcdoc=get(3);frames[1].srcdoc=get(1);
+  $("web").hidden=!r.web_images||images;
+  $("web").firstChild.textContent=`${r.web_images} picture${r.web_images>1?"s":""} from the web not loaded`;
   const n=l=>r.findings.filter(f=>f.level==l).length,b=n("breaks"),d=n("differs");
   $("sum").textContent=b?`${b} thing${b>1?"s":""} break${b>1?"":"s"} in Outlook`:d?`Holds together, with ${d} small difference${d>1?"s":""}`:"Looks the same in Outlook";
   $("list").replaceChildren(...r.findings.map(f=>{
@@ -85,14 +96,17 @@ function jump(l){
   // Wrapped lines make the height uneven: measure up to the line.
   const m=t.cloneNode();m.style.cssText=`position:absolute;visibility:hidden;height:0;flex:none;width:${t.clientWidth}px`;m.value=t.value.slice(0,at);t.after(m);t.scrollTop=m.scrollHeight-t.clientHeight/2;m.remove();
 }
+$("web").lastChild.onclick=()=>{images=true;run(last)};
+const real=f=>{if(!f)return;if(screenshot)URL.revokeObjectURL(screenshot);document.querySelector("#real img").src=screenshot=URL.createObjectURL(f);main.classList.add("real");if(main.dataset.view=="code"&&$("text").value)view("both")};
+$("shot").onchange=e=>{real(e.target.files[0]);e.target.value=""};
 const typed=()=>new TextEncoder().encode($("text").value);
 $("text").oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>run(typed()),250)};
-$("text").onpaste=()=>{if(!$("text").value)setTimeout(async()=>{clearTimeout(wait);if(await run(typed()))view("both")})};
+$("text").onpaste=()=>{images=false;if(!$("text").value)setTimeout(async()=>{clearTimeout(wait);if(await run(typed()))view("both")})};
 const take=async f=>{if(f&&await run(new Uint8Array(await f.arrayBuffer()),true))view("both")};
 $("pick").onchange=e=>{take(e.target.files[0]);e.target.value=""};
 addEventListener("dragover",e=>{e.preventDefault();document.body.classList.add("drag")});
 addEventListener("dragleave",e=>{if(!e.relatedTarget)document.body.classList.remove("drag")});
-addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("drag");take(e.dataTransfer.files[0])});
+addEventListener("drop",e=>{e.preventDefault();document.body.classList.remove("drag");const f=e.dataTransfer.files[0];/^image\/(png|jpeg)$/.test(f?.type)?real(f):take(f)});
 $("demo").onclick=async()=>{if(await run(new TextEncoder().encode(`<!doctype html>
 <html>
 <head>

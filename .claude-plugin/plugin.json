@@ -1,0 +1,10 @@
+{
+  "name": "outlooked",
+  "version": "1.1.0",
+  "description": "See what classic Outlook does to an HTML email, before you send it.",
+  "author": {
+    "name": "GamerDubz"
+  },
+  "repository": "https://github.com/GamerDubz/outlooked",
+  "license": "MIT"
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "outlooked": {
+      "command": "outlooked",
+      "args": [
+        "mcp",
+        "--local"
+      ]
+    }
+  }
+}

@@ -130,7 +130,8 @@ fn path(sel: &str) -> Option<(Vec<Simple>, usize)> {
     let (mut o, mut weight) = (vec![], 0);
     for w in sel.split_ascii_whitespace() {
         let w = w.to_ascii_lowercase();
-        let w = w.strip_suffix(":link").unwrap_or(&w);
+        // a:link and a.x:link are fine, .x:link is not.
+        let w = w.strip_suffix(":link").filter(|w| w.starts_with(|c: char| c.is_ascii_alphabetic())).unwrap_or(&w);
         if w.contains([':', '[', '>', '+', '~', '*']) {
             return None;
         }

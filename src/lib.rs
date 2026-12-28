@@ -7,10 +7,11 @@ pub mod http;
 pub mod json;
 pub mod mail;
 pub mod mcp;
+pub mod remote;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod shot;
 #[cfg(target_arch = "wasm32")]
 mod web;
 pub mod word;
 
-pub use word::{Shown, show};
+pub use word::{Shown, show, show_with};

@@ -14,7 +14,7 @@ const { instance: { exports: runtime } } = await WebAssembly.instantiate(wasm);
 function wasmOutput(input) {
   const address = runtime.room(input.length);
   new Uint8Array(runtime.memory.buffer, address, input.length).set(input);
-  runtime.make();
+  runtime.make(0);
   return [0, 1].map((slot) => Buffer.from(new Uint8Array(runtime.memory.buffer, runtime.out(slot), runtime.len(slot))));
 }
 

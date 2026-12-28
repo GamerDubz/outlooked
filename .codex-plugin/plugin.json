@@ -1,0 +1,24 @@
+{
+  "name": "outlooked",
+  "version": "1.1.0",
+  "description": "See what classic Outlook does to an HTML email, before you send it.",
+  "author": {
+    "name": "GamerDubz"
+  },
+  "repository": "https://github.com/GamerDubz/outlooked",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Outlooked",
+    "shortDescription": "Shows an email as classic Outlook does",
+    "longDescription": "Lists what the Word engine of classic Outlook breaks in an HTML email, with lines and fixes, and shows the result next to the original and your own screenshot.",
+    "developerName": "GamerDubz",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/GamerDubz/outlooked"
+  }
+}

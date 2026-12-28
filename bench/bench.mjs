@@ -23,7 +23,7 @@ const show = (files) => {
   return (engine) => {
     for (const mail of all) {
       give(engine, mail);
-      engine.make();
+      engine.make(0);
     }
     return 3;
   };

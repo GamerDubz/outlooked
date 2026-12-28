@@ -3,6 +3,7 @@
 use crate::css::{self, Sheet, colour, length, words};
 use crate::dom::{Doc, parse};
 use crate::json::quote;
+use crate::remote;
 
 /// 2: the layout breaks; 1: it looks different; 0: good to know.
 const FACTS: &[(&str, u8, &str, &str)] = &[
@@ -22,6 +23,7 @@ const FACTS: &[(&str, u8, &str, &str)] = &[
     ("auto-margin", 2, "margin:auto does not centre tables", "add align=\"center\" to the table"),
     ("web-font", 1, "a font from @font-face turns into Times New Roman, whatever comes after it in the list", "wrap the @font-face rule in @media screen { }, which Outlook skips"),
     ("times", 1, "fonts do not carry into tables: this text turns into Times New Roman", "set font-family on the table cells as well"),
+    ("link-inherit", 1, "color:inherit on a link is ignored: the link turns blue", "write the colour itself on the link"),
     ("lost-colour", 1, "text colour does not carry into tables: this text turns black", "set color on the table cells as well"),
     ("lost-size", 1, "text size does not carry into tables: this text goes back to 16px", "set font-size on the table cells as well"),
     ("background-image", 1, "background images are not shown", "set a background colour as well, or draw the image with VML for Outlook"),
@@ -105,6 +107,8 @@ struct Around {
     /// Inside a drawing or a cell that stands in for a block's width.
     held: Option<f32>,
     line_shift: Option<LineShift>,
+    /// Does a block around it have a colour? Then `transparent` shows what is behind that block.
+    painted: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -120,20 +124,31 @@ struct Show<'a> {
     sheet: Sheet,
     o: String,
     found: Vec<Found>,
+    /// The colours of the page and of the cells around, the innermost last.
+    ground: Vec<String>,
+    images: bool,
+    remote: usize,
 }
 
 pub struct Shown {
     pub html: String,
+    /// How many pictures are on the web.
+    pub remote: usize,
     pub found: Vec<Found>,
 }
 
-const RESET: &str = "body{margin:8px;font:16px \"Times New Roman\",Times,serif;color:#000;background:#fff;word-wrap:break-word}p,h1,h2,h3,h4,h5,h6{margin:18.67px 0}li>p:not([style*=margin]){margin:0}a[href]{color:#00f;text-decoration:underline}table{font:16px \"Times New Roman\",Times,serif;color:#000;text-align:left;text-indent:0;letter-spacing:normal;text-transform:none;border-spacing:0}td,th{padding:0;vertical-align:middle}td>p:first-child:not([style*=margin]),td>h1:first-child:not([style*=margin]),td>h2:first-child:not([style*=margin]),td>ul:first-child>li:first-child:not([style*=margin]),td>ol:first-child>li:first-child:not([style*=margin]){margin-top:0}td>p:last-child:not([style*=margin]),td>ul:last-child>li:last-child:not([style*=margin]),td>ol:last-child>li:last-child:not([style*=margin]){margin-bottom:0}ul,ol{margin:0;padding:0 0 0 48px}li:first-child{margin-top:18.67px}li:last-child{margin-bottom:18.67px}li li{margin:0!important}ul{list-style:disc}ol{list-style:decimal}hr{border:1px solid #a0a0a0;border-bottom-color:#e3e3e3;margin:8px 0}blockquote{margin:6.67px 48px}b.v{display:inline-flex;font-weight:inherit;vertical-align:bottom;box-sizing:border-box;background-size:cover;overflow:hidden}b.v>i{font-style:inherit;flex:1;min-width:0}pre,code,tt,kbd,samp{font-family:\"Courier New\",monospace;font-size:13.33px}pre{margin:0;white-space:pre-wrap}";
+const RESET: &str = "table[style*=\"float:left\"]+table[style*=\"float:left\"]{margin-left:3.6px}table[style*=\"float:right\"]+table[style*=\"float:right\"]{margin-right:3.6px}body{margin:8px;font:16px \"Times New Roman\",Times,serif;color:#000;background:#fff;word-wrap:break-word}p,h1,h2,h3,h4,h5,h6{margin:18.67px 0}li>p:not([style*=margin]){margin:0}a[href]{color:#00f;text-decoration:underline}table{font:16px \"Times New Roman\",Times,serif;color:#000;text-align:left;text-indent:0;letter-spacing:normal;text-transform:none;border-spacing:0}td,th{padding:0;vertical-align:middle}td>p:first-child:not([style*=margin]),td>h1:first-child:not([style*=margin]),td>h2:first-child:not([style*=margin]),td>ul:first-child>li:first-child:not([style*=margin]),td>ol:first-child>li:first-child:not([style*=margin]){margin-top:0}td>p:last-child:not([style*=margin]),td>ul:last-child>li:last-child:not([style*=margin]),td>ol:last-child>li:last-child:not([style*=margin]){margin-bottom:0}ul,ol{margin:0;padding:0 0 0 48px}li:first-child{margin-top:18.67px}li:last-child{margin-bottom:18.67px}li li{margin:0!important}ul{list-style:disc}ol{list-style:decimal}hr{border:0;margin:0;height:18.4px;background:linear-gradient(#a0a0a0 50%,#e3e3e3 50%) center/100% 2px no-repeat}blockquote{margin:6.67px 48px}b.v{display:inline-flex;font-weight:inherit;vertical-align:bottom;box-sizing:border-box;background-size:cover;overflow:hidden}b.v>i{font-style:inherit;flex:1;min-width:0}pre,code,tt,kbd,samp{font-family:\"Courier New\",monospace;font-size:13.33px}pre{margin:0;white-space:pre-wrap}";
 
+/// As Outlook shows it, without the pictures on the web.
 pub fn show(html: &str) -> Shown {
+    show_with(html, false)
+}
+/// `images` says whether the page may load pictures from the web.
+pub fn show_with(html: &str, images: bool) -> Shown {
     let doc = parse(html);
     let sheet = css::sheet(&doc);
-    let mut s = Show { doc: &doc, sheet, o: String::with_capacity(html.len() * 2), found: vec![] };
-    s.o += "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';img-src * data: blob:;style-src 'unsafe-inline'\"><style>";
+    let mut s = Show { doc: &doc, sheet, o: String::with_capacity(html.len() * 2), found: vec![], ground: vec![], images, remote: 0 };
+    s.o += &format!("<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{}\"><meta name=\"referrer\" content=\"no-referrer\"><style>", remote::policy(images));
     s.o += RESET;
     s.o += "</style></head>";
     for (sel, line) in std::mem::take(&mut s.sheet.skipped) {
@@ -145,12 +160,13 @@ pub fn show(html: &str) -> Shown {
         }
     }
     let body = (1..doc.nodes.len()).find(|&i| doc.nodes[i].tag == "body");
-    let mut a = Around { align: "left", room: None, out: [false; 3], set: [false; 3], held: None, line_shift: None };
+    let mut a = Around { align: "left", room: None, out: [false; 3], set: [false; 3], held: None, line_shift: None, painted: false };
     match body {
         Some(b) => {
             let l = s.look(b, Kind::Block, &a);
             let mut css = String::new();
-            s.back(&l, doc.nodes[b].attr("bgcolor"), &mut css);
+            let ground = s.back(&l, doc.nodes[b].attr("bgcolor"), &mut css);
+            s.ground.extend(ground);
             for k in SIDES.map(|s| format!("margin-{s}")) {
                 if let Some(v) = l.get(&k) {
                     css += &format!("{k}:{v};");
@@ -164,7 +180,7 @@ pub fn show(html: &str) -> Shown {
     s.kids(body.unwrap_or(0), a);
     s.o += "</body></html>";
     s.found.sort_by_key(|f| (std::cmp::Reverse(f.fact().0), FACTS.iter().position(|x| x.0 == f.code)));
-    Shown { html: s.o, found: s.found }
+    Shown { html: s.o, found: s.found, remote: s.remote }
 }
 
 fn html(t: &str) -> String {
@@ -233,6 +249,10 @@ impl Show<'_> {
             // A name of a side at the end: margin-top, border-left-color.
             let (base, side) = d.prop.split_once('-').unwrap_or((&d.prop, ""));
             match d.prop.as_str() {
+                "color" if low == "inherit" && n.tag == "a" && n.attr("href").is_some() => {
+                    say("link-inherit");
+                    l.set("color", "#0000ff");
+                }
                 "color" if low == "inherit" => l.set("color", low),
                 "color" => match colour(v) {
                     Some(c) => l.set("color", c),
@@ -480,18 +500,20 @@ impl Show<'_> {
         o.push("\"Times New Roman\"".into());
         o.join(",")
     }
-    fn back(&self, l: &Look, attr: Option<&str>, css: &mut String) {
+    /// Adds the background; gives its colour, if it has one.
+    fn back(&self, l: &Look, attr: Option<&str>, css: &mut String) -> Option<String> {
         let attr = attr.and_then(|c| colour(c).or_else(|| colour(&format!("#{c}"))));
-        if let Some(c) = l.get("background").or(attr.as_deref()) {
-            *css += &format!("background:{c};");
-        }
+        let c = l.get("background").or(attr.as_deref())?;
+        *css += &format!("background:{c};");
+        (c != "transparent").then(|| c.to_string())
     }
     /// The borders with a width, as CSS; returns their widths.
     fn borders(&self, l: &Look, css: &mut String) -> [f32; 4] {
         SIDES.map(|s| {
             let get = |k: &str| l.get(&format!("border-{s}-{k}"));
             let style = get("style").unwrap_or("none");
-            let w = get("width").map_or(2.0, |_| l.px(&format!("border-{s}-width")));
+            // No border is wider than 6 points.
+            let w = get("width").map_or(2.0, |_| l.px(&format!("border-{s}-width"))).min(8.0);
             if matches!(style, "none" | "hidden") || w <= 0.0 {
                 return 0.0;
             }
@@ -551,7 +573,18 @@ impl Show<'_> {
                     a.align = "center";
                 }
                 let shift = self.lines(&l, id, &mut css, &mut a);
-                self.back(&l, None, &mut css);
+                match l.get("background") {
+                    Some("transparent") if a.painted => {
+                        let ground = self.ground.last().cloned().unwrap_or("#ffffff".into());
+                        css += &format!("background:{ground};");
+                        a.painted = false;
+                    }
+                    Some(c) => {
+                        a.painted = c != "transparent";
+                        self.back(&l, None, &mut css);
+                    }
+                    None => {}
+                }
                 let border = self.borders(&l, &mut css);
                 let list = matches!(t, "ul" | "ol");
                 for (i, s) in SIDES.iter().enumerate() {
@@ -634,10 +667,11 @@ impl Show<'_> {
             return;
         }
         let number = |k: &str| n.attr(k).and_then(|v| v.trim().trim_end_matches("px").parse::<f32>().ok()).filter(|n| *n >= 0.0);
-        let mut b = Around { align: "left", room: a.room, out: std::array::from_fn(|i| a.out[i] || a.set[i]), set: [false; 3], held: None, line_shift: None };
+        let mut b = Around { align: "left", room: a.room, out: std::array::from_fn(|i| a.out[i] || a.set[i]), set: [false; 3], held: None, line_shift: None, painted: false };
         let mut css = String::new();
         self.words(&l, &mut css, &mut b);
-        self.back(&l, n.attr("bgcolor"), &mut css);
+        let deep = self.ground.len();
+        let ground = self.back(&l, n.attr("bgcolor"), &mut css);
         self.borders(&l, &mut css);
         // max-width counts as the width here, and CSS counts more than the attribute.
         let wide = l.get("max-width").or(l.get("width")).map(String::from).or(n.attr("width").and_then(length).map(|(n, u)| format!("{n}{u}")));
@@ -660,8 +694,8 @@ impl Show<'_> {
         match side.as_deref().unwrap_or(a.align) {
             "center" => css += "margin-left:auto;margin-right:auto;",
             // Outlook leaves a small gap beside a table that others stand next to.
-            "left" if side.is_some() => css += "float:left;margin-right:4px;",
-            "right" if side.is_some() => css += "float:right;margin-left:4px;",
+            "left" if side.is_some() => css += "float:left;margin-right:3.6px;",
+            "right" if side.is_some() => css += "float:right;margin-left:3.6px;",
             "right" => css += "margin-left:auto;",
             _ if l.get("margin-left") == Some("auto") && l.get("margin-right") == Some("auto") && wide.as_deref() != Some("100%") => self.note("auto-margin", n.line, "margin:0 auto"),
             _ => {}
@@ -690,11 +724,13 @@ impl Show<'_> {
                 _ => self.node(k, a),
             }
         }
+        self.ground.extend(ground);
         self.tag("table", &css, "");
         for r in rows {
             self.row(r, b, pad, line > 0.0);
         }
         self.o += "</table>";
+        self.ground.truncate(deep);
     }
 
     fn row(&mut self, id: usize, mut a: Around, pad: [f32; 4], lined: bool) {
@@ -706,7 +742,9 @@ impl Show<'_> {
         }
         let mut css = String::new();
         self.words(&l, &mut css, &mut a);
-        self.back(&l, n.attr("bgcolor"), &mut css);
+        let deep = self.ground.len();
+        let ground = self.back(&l, n.attr("bgcolor"), &mut css);
+        self.ground.extend(ground);
         let high = |l: &Look, n: &crate::dom::Node| l.get("height").and_then(length).or(n.attr("height").and_then(length)).filter(|h| h.1 == "px" && h.0 > 0.0);
         if let Some((h, _)) = high(&l, n) {
             css += &format!("height:{h}px;");
@@ -734,7 +772,9 @@ impl Show<'_> {
             let n = &doc.nodes[c];
             let (mut css, mut b) = (String::new(), a);
             self.words(&l, &mut css, &mut b);
-            self.back(&l, n.attr("bgcolor"), &mut css);
+            let deep = self.ground.len();
+            let ground = self.back(&l, n.attr("bgcolor"), &mut css);
+            self.ground.extend(ground);
             let border = self.borders(&l, &mut css);
             if lined && border == [0.0; 4] {
                 css += "border:1px inset #808080;";
@@ -777,7 +817,9 @@ impl Show<'_> {
             self.tag(&n.tag, &css, &more);
             self.inside(c, b, shift);
             self.o += &format!("</{}>", n.tag);
+            self.ground.truncate(deep);
         }
+        self.ground.truncate(deep);
         self.o += "</tr>";
     }
 
@@ -807,7 +849,10 @@ impl Show<'_> {
         if ["margin", "padding"].iter().any(|b| SIDES.iter().any(|s| l.px(&format!("{b}-{s}")) > 0.0)) {
             self.note("image-space", n.line, &tag);
         }
-        let mut more = format!(" src=\"{}\" alt=\"{}\"", html(n.attr("src").unwrap_or("")), html(n.attr("alt").unwrap_or("")));
+        let src = n.attr("src").unwrap_or("");
+        self.remote += remote::is_remote(src) as usize;
+        let src = remote::allowed(src, self.images).unwrap_or_else(|| remote::stand_in(w, h));
+        let mut more = format!(" src=\"{}\" alt=\"{}\"", html(&src), html(n.attr("alt").unwrap_or("")));
         for (k, v) in [("width", w), ("height", h)] {
             if let Some(v) = v {
                 more += &format!(" {k}=\"{v}\"");
@@ -846,7 +891,9 @@ impl Show<'_> {
             let c = fill.and_then(|f| f.attr("color")).and_then(colour).or(n.attr("fillcolor").and_then(|c| colour(words(c).first().unwrap_or(&""))));
             css += &format!("background-color:{};", c.unwrap_or("#ffffff".into()));
         }
-        if let Some(src) = get("src").filter(|s| !s.contains(['"', '\'', ')', '\\'])) {
+        let src = get("src").filter(|s| !s.contains(['"', '\'', ')', '\\']));
+        self.remote += src.is_some_and(remote::is_remote) as usize;
+        if let Some(src) = src.and_then(|s| remote::allowed(s, self.images)) {
             css += &format!("background-image:url('{src}');");
             if get("type") == Some("tile") {
                 css += "background-size:auto;";
@@ -884,6 +931,8 @@ impl Show<'_> {
 /// A text size: a length above zero, or a word.
 fn size_of(v: &str) -> Option<String> {
     match length(v) {
+        // Word's smallest text has 1 point.
+        Some((0.0, _)) => Some("1.33px".into()),
         Some((n, u)) if n >= 0.0 => Some(format!("{n}{u}")),
         _ => matches!(v, "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "smaller" | "larger").then(|| v.into()),
     }
@@ -904,7 +953,7 @@ impl Shown {
                 format!(r#"{{"code":"{}","level":"{}","lines":[{}],"example":{},"text":{},"fix":{}}}"#, f.code, ["note", "differs", "breaks"][level as usize], lines.join(","), quote(&f.example), quote(text), quote(fix))
             })
             .collect();
-        format!(r#"{{"file":{},"breaks":{},"findings":[{}]}}"#, quote(name), self.breaks(), l.join(","))
+        format!(r#"{{"file":{},"breaks":{},"web_images":{},"findings":[{}]}}"#, quote(name), self.breaks(), self.remote, l.join(","))
     }
     pub fn text(&self, name: &str) -> String {
         let count = |n: u8| self.found.iter().filter(|f| f.fact().0 == n).count();
