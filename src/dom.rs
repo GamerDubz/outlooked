@@ -12,6 +12,11 @@ pub struct Node {
     pub kids: Vec<usize>,
     pub up: usize,
     pub line: usize,
+    /// Where its tag starts in the source, and where the whole element ends; no end if no tag closes it.
+    pub at: usize,
+    pub end: Option<usize>,
+    /// Inside a comment that only Outlook reads.
+    pub secret: bool,
 }
 impl Node {
     pub fn attr(&self, k: &str) -> Option<&str> {
@@ -22,8 +27,8 @@ impl Node {
 pub struct Doc {
     /// The first one holds everything.
     pub nodes: Vec<Node>,
-    /// The text of each `<style>`, and its line.
-    pub styles: Vec<(String, usize)>,
+    /// The text of each `<style>`, its line, and where it starts in the source.
+    pub styles: Vec<(String, usize, usize)>,
 }
 
 /// Is what stands in `<!--[if ...]>` true for Outlook?
@@ -138,6 +143,7 @@ fn block(t: &str) -> bool {
 pub fn parse(s: &str) -> Doc {
     let mut d = Doc { nodes: vec![Node::default()], styles: vec![] };
     let mut open = vec![0usize];
+    let mut secret = false;
     let (mut at, mut line, mut counted) = (0, 1, 0);
     let b = s.as_bytes();
     while at < s.len() {
@@ -154,10 +160,19 @@ pub fn parse(s: &str) -> Doc {
             at += end + 2;
             if !is_true(&rest[rest.find("[if").unwrap() + 3..end]) {
                 at = find(s, at, "<![endif]").unwrap_or(s.len());
+            } else {
+                secret = rest.starts_with("<!--")
+                    && !s[at..].starts_with("<!-->")
+                    && !s[at..].starts_with("-->");
             }
         } else if rest.len() > 8 && b[at..at + 9].eq_ignore_ascii_case(b"<![endif]") {
             at += 9;
-            at += if s[at..].starts_with("-->") { 3 } else { s[at..].starts_with('>') as usize };
+            secret = false;
+            at += if s[at..].starts_with("-->") {
+                3
+            } else {
+                s[at..].starts_with('>') as usize
+            };
         } else if rest.starts_with("<!-->") {
             at += 5;
         } else if rest.starts_with("<!--") {
@@ -168,14 +183,17 @@ pub fn parse(s: &str) -> Doc {
             let end = rest.find('>').unwrap_or(rest.len());
             let t = rest[2..end].trim().to_ascii_lowercase();
             at += (end + 1).min(rest.len());
-            close(&d, &mut open, &t);
+            if let Some(i) = close(&d, &mut open, &t) {
+                d.nodes[i].end = Some(at);
+            }
         } else if rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
             let (tag, attrs, len, shut) = start(rest);
+            let from = at;
             at += len;
             if matches!(tag.as_str(), "style" | "script" | "title" | "textarea" | "xml") {
                 let end = find(s, at, &format!("</{tag}")).unwrap_or(s.len());
                 if tag == "style" {
-                    d.styles.push((s[at..end].into(), line));
+                    d.styles.push((s[at..end].into(), line, at));
                 }
                 at = end + s[end..].find('>').map_or(s.len() - end, |e| e + 1);
                 continue;
@@ -186,17 +204,48 @@ pub fn parse(s: &str) -> Doc {
             // What the new tag ends.
             let top = |open: &[usize]| d.nodes[*open.last().unwrap()].tag.clone();
             match tag.as_str() {
-                "tr" => while matches!(top(&open).as_str(), "td" | "th" | "tr" | "p") || !wall(&top(&open)) && inside(&d, &open, "tr") { open.pop(); },
-                "td" | "th" => while !wall(&top(&open)) && inside(&d, &open, "tr") && top(&open) != "tr" || matches!(top(&open).as_str(), "td" | "th") { open.pop(); },
-                "tbody" | "thead" | "tfoot" => while !wall(&top(&open)) && inside(&d, &open, "table") { open.pop(); },
-                "li" if inside(&d, &open, "li") => close(&d, &mut open, "li"),
-                "option" if top(&open) == "option" => { open.pop(); }
-                t if block(t) && inside(&d, &open, "p") => close(&d, &mut open, "p"),
+                "tr" => {
+                    while matches!(top(&open).as_str(), "td" | "th" | "tr" | "p")
+                        || !wall(&top(&open)) && inside(&d, &open, "tr")
+                    {
+                        open.pop();
+                    }
+                }
+                "td" | "th" => {
+                    while !wall(&top(&open)) && inside(&d, &open, "tr") && top(&open) != "tr"
+                        || matches!(top(&open).as_str(), "td" | "th")
+                    {
+                        open.pop();
+                    }
+                }
+                "tbody" | "thead" | "tfoot" => {
+                    while !wall(&top(&open)) && inside(&d, &open, "table") {
+                        open.pop();
+                    }
+                }
+                "li" if inside(&d, &open, "li") => {
+                    close(&d, &mut open, "li");
+                }
+                "option" if top(&open) == "option" => {
+                    open.pop();
+                }
+                t if block(t) && inside(&d, &open, "p") => {
+                    close(&d, &mut open, "p");
+                }
                 _ => {}
             }
             let (id, up) = (d.nodes.len(), *open.last().unwrap());
             let leaf = shut && tag.contains(':') || empty(&tag);
-            d.nodes.push(Node { tag, attrs, up, line, ..Default::default() });
+            d.nodes.push(Node {
+                tag,
+                attrs,
+                up,
+                line,
+                at: from,
+                end: leaf.then_some(at),
+                secret,
+                ..Default::default()
+            });
             d.nodes[up].kids.push(id);
             if !leaf && open.len() < 400 {
                 open.push(id);
@@ -229,14 +278,26 @@ fn inside(d: &Doc, open: &[usize], tag: &str) -> bool {
     }
     false
 }
-fn close(d: &Doc, open: &mut Vec<usize>, tag: &str) {
+/// Closes the innermost element with this tag, and says which one that was.
+fn close(d: &Doc, open: &mut Vec<usize>, tag: &str) -> Option<usize> {
     if let Some(i) = open.iter().rposition(|&i| i > 0 && d.nodes[i].tag == tag) {
         // A stray end tag in a cell must not end the table around it.
-        let cell = open.iter().rposition(|&i| matches!(d.nodes[i].tag.as_str(), "td" | "th")).unwrap_or(0);
-        if i >= cell || matches!(tag, "table" | "tr" | "tbody" | "thead" | "tfoot" | "body" | "html") && i > 0 {
+        let cell = open
+            .iter()
+            .rposition(|&i| matches!(d.nodes[i].tag.as_str(), "td" | "th"))
+            .unwrap_or(0);
+        if i >= cell
+            || matches!(
+                tag,
+                "table" | "tr" | "tbody" | "thead" | "tfoot" | "body" | "html"
+            ) && i > 0
+        {
+            let id = open[i];
             open.truncate(i);
+            return Some(id);
         }
     }
+    None
 }
 fn text(d: &mut Doc, open: &[usize], t: &str, line: usize) {
     let (id, up) = (d.nodes.len(), *open.last().unwrap());

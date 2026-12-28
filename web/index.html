@@ -12,6 +12,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",sans-serif;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 380px}
 nav{grid-column:1/3;display:flex;gap:8px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 h1{font-size:16px;margin:0 auto 0 0;white-space:nowrap}
+[hidden]{display:none!important}
 button,.act{font:inherit;font-size:14px;font-weight:600;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 13px;cursor:pointer;display:inline-block;white-space:nowrap;text-decoration:none}
 .main{background:var(--accent);color:var(--on);border-color:var(--accent)}
 [aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
@@ -26,7 +27,7 @@ iframe{flex:1;border:0;width:100%;background:#fff}
 textarea{flex:1;border:0;resize:none;padding:12px;width:100%;font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--panel);color:var(--ink);tab-size:2;outline-offset:-3px!important}
 main[data-view=both] #code,main[data-view=outlook] #code,main[data-view=outlook] #mail,main[data-view=code] #mail,main[data-view=code] #word,main[data-view=code] #real,main:not(.real) #real{display:none}
 #real div{flex:1;overflow:auto}#real img{display:block;max-width:100%}
-#web{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}#web[hidden]{display:none}
+#web{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}
 aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;min-height:0}
 #sum{padding:16px 18px;border-bottom:1px solid var(--line);font-weight:600;font-size:17px;line-height:1.3}
 ul{list-style:none;margin:0;padding:0}
@@ -45,6 +46,8 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
   <h1>outlooked</h1>
   <div class="tabs" role="group" aria-label="View"><button data-v="both">Compare</button><button data-v="outlook">Outlook</button><button data-v="code">Code</button></div>
   <button id="demo">Example</button>
+  <button id="better" hidden title="Correct what needs no choice. Browsers show the same as before."><span class="long">Correct it</span><span class="short">Correct</span></button>
+  <button id="save" hidden>Save</button>
   <label class="act" title="Put a screenshot of the message in the real Outlook next to it"><span class="long">Add screenshot</span><span class="short">Screenshot</span><input id="shot" type="file" accept="image/png,image/jpeg"></label>
   <label class="act main"><span class="long">Open a file</span><span class="short">Open</span><input id="pick" type="file" accept=".html,.htm,.eml"></label>
 </nav>
@@ -76,7 +79,7 @@ async function run(bytes,fill){
   if(r.error){$("sum").textContent="Not shown: "+r.error;$("list").replaceChildren();$("web").hidden=true;return false}
   if(fill)$("text").value=get(2);
   frames[0].srcdoc=get(3);frames[1].srcdoc=get(1);
-  $("web").hidden=!r.web_images||images;
+  $("web").hidden=!r.web_images||images;$("better").hidden=!r.findings.some(f=>f.level!="note");$("save").hidden=true;
   $("web").firstChild.textContent=`${r.web_images} picture${r.web_images>1?"s":""} from the web not loaded`;
   const n=l=>r.findings.filter(f=>f.level==l).length,b=n("breaks"),d=n("differs");
   $("sum").textContent=b?`${b} thing${b>1?"s":""} break${b>1?"":"s"} in Outlook`:d?`Holds together, with ${d} small difference${d>1?"s":""}`:"Looks the same in Outlook";
@@ -96,6 +99,16 @@ function jump(l){
   // Wrapped lines make the height uneven: measure up to the line.
   const m=t.cloneNode();m.style.cssText=`position:absolute;visibility:hidden;height:0;flex:none;width:${t.clientWidth}px`;m.value=t.value.slice(0,at);t.after(m);t.scrollTop=m.scrollHeight-t.clientHeight/2;m.remove();
 }
+// Only what needs no choice; the rest stays in the list.
+$("better").onclick=async()=>{
+  const at=engine.room(last.length);new Uint8Array(engine.memory.buffer,at,last.length).set(last);engine.fix();
+  const get=i=>new TextDecoder().decode(new Uint8Array(engine.memory.buffer,engine.out(i)>>>0,engine.len(i)));
+  const n=Object.values(JSON.parse(get(0)).fixed).reduce((a,b)=>a+b,0),html=get(1);
+  if(n){$("text").value=html;await run(new TextEncoder().encode(html))}
+  $("better").hidden=true;$("save").hidden=!n;
+  $("sum").textContent+=n?`. ${n} place${n>1?"s":""} corrected`:". The rest needs a choice of yours";
+};
+$("save").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([$("text").value],{type:"text/html"}));a.download="email-corrected.html";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $("web").lastChild.onclick=()=>{images=true;run(last)};
 const real=f=>{if(!f)return;if(screenshot)URL.revokeObjectURL(screenshot);document.querySelector("#real img").src=screenshot=URL.createObjectURL(f);main.classList.add("real");if(main.dataset.view=="code"&&$("text").value)view("both")};
 $("shot").onchange=e=>{real(e.target.files[0]);e.target.value=""};

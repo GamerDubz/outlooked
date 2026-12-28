@@ -1,7 +1,8 @@
 //! What Word was measured to do, the findings, mail files, the MCP server and damaged input.
 
 use outlooked::dom::{is_true, parse, plain};
-use outlooked::{mail, show};
+use outlooked::fix::fix;
+use outlooked::{mail, show, show_at};
 
 fn body(s: &str) -> String {
     let h = show(s).html;
@@ -237,9 +238,23 @@ fn agents() {
         ],
     );
     assert_eq!(r.len(), 8);
-    let names: Vec<_> = (0..3).map(|i| r[1].get("result").get("tools").list()[i].get("name").str().unwrap().to_string()).collect();
-    assert_eq!(names, ["check", "show", "spec"]);
-    let text = |i: usize| r[i].get("result").get("content").list()[0].get("text").str().unwrap().to_string();
+    let names: Vec<_> = (0..4)
+        .map(|i| {
+            r[1].get("result").get("tools").list()[i]
+                .get("name")
+                .str()
+                .unwrap()
+                .to_string()
+        })
+        .collect();
+    assert_eq!(names, ["check", "show", "fix", "spec"]);
+    let text = |i: usize| {
+        r[i].get("result").get("content").list()[0]
+            .get("text")
+            .str()
+            .unwrap()
+            .to_string()
+    };
     let bad = |i: usize| r[i].get("result").get("isError").to_string() == "true";
     assert!(text(2).contains("\"code\":\"flex\"") && !bad(2));
     assert!(text(3).contains("\"breaks\":0") && !bad(3));
@@ -271,6 +286,7 @@ fn damaged() {
             }
         }
         if let Ok(h) = mail::html(&s) {
+            fix(&h);
             let o = show(&h);
             assert_eq!(o.html.matches("<table").count(), o.html.matches("</table>").count());
             assert!(!o.html.contains("<script"));
@@ -349,4 +365,165 @@ fn views_side_by_side() {
     let (code, _, err) = run(&[&p("a.html"), "--outlook", &p("a.html"), "-o", &p("x.png")], "");
     assert!(code == 2 && err.contains("not a PNG or JPEG"), "{err}");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn whole_numbers_and_values_for_outlook_alone() {
+    // tools/cases11.py and cases13.py: 2 is read, 1.5 is not and resets what was there.
+    clean("<p style='line-height:2'>a</p>");
+    assert!(body("<p style='line-height:2'>a</p>").contains("line-height:2.300"));
+    finds(
+        "<p style='line-height:150%;line-height:1.5'>a</p>",
+        "line-height",
+    );
+    for s in [
+        "line-height:1.5;mso-line-height-alt:150%",
+        "mso-line-height-alt:150%;line-height:1.5",
+    ] {
+        clean(&format!("<p style='{s}'>a</p>"));
+        assert!(
+            body(&format!("<p style='{s}'>a</p>")).contains("line-height:1.725"),
+            "{s}"
+        );
+    }
+    // cases9.py: the value before one that Word does not read stays.
+    for (s, want) in [
+        ("color:#112233;color:hsl(1 2% 3%)", "color:#112233"),
+        ("font-size:24px;font-size:1.5rem", "font-size:24px"),
+        ("margin:8px;margin:.5rem", "margin-top:8px"),
+    ] {
+        clean(&format!("<p style='{s}'>a</p>"));
+        assert!(body(&format!("<p style='{s}'>a</p>")).contains(want), "{s}");
+    }
+    finds(
+        "<p style='color:hsl(1 2% 3%);color:var(--x)'>a</p>",
+        "colour-format",
+    );
+    // cases14.py: MJML's and React Email's buttons.
+    let b = body(
+        "<table cellpadding=0 cellspacing=0><tr><td style='padding:40px;mso-padding-alt:10px 25px'>a</td></tr></table>",
+    );
+    assert!(b.contains("padding:10px 25px 10px 25px"), "{b}");
+    clean(
+        "<table cellpadding=0 cellspacing=0><tr><td style='mso-padding-alt:10px 25px'><a href='https://a.b' style='padding:10px 25px'>a</a></td></tr></table>",
+    );
+    clean(
+        "<a href='https://a.b' style='padding:12px 20px'><!--[if mso]><i style='mso-font-width:500%;mso-text-raise:18'>&#8202;&#8202;</i><![endif]-->a</a>",
+    );
+}
+
+#[test]
+fn a_scaled_display_shrinks_attributes_only() {
+    let s = "<table cellpadding=10 cellspacing=0><tr><td height=100>a</td><td style='height:100px;padding:10px'>b</td></tr></table>";
+    let at = |n| show_at(s, false, n).html;
+    assert!(
+        at(100).matches("height:100px").count() == 2
+            && at(100).matches("padding:10px").count() == 2
+    );
+    assert!(
+        at(125).contains("height:80px") && at(125).contains("height:100px"),
+        "{}",
+        at(125)
+    );
+    finds(s, "scaled");
+}
+
+#[test]
+fn corrections() {
+    let left = |s: &str| fix(s).left.found.iter().map(|f| f.code).collect::<Vec<_>>();
+    for (s, has) in [
+        (
+            "<p style=\"line-height:1.6\">a</p>",
+            "line-height:1.6;mso-line-height-alt:160%",
+        ),
+        (
+            "<p style=\"color:rgb(10 20 30 / 100%)\">a</p>",
+            "color:#0a141e;color:rgb(10 20 30 / 100%)",
+        ),
+        (
+            "<p style=\"color:hsl(120, 100%, 25%)\">a</p>",
+            "color:#008000;color:hsl(",
+        ),
+        (
+            "<p style=\"margin:0 0 1.5rem\">a</p>",
+            "margin:0 0 24px;margin:0 0 1.5rem",
+        ),
+        (
+            "<style>p{font:bold 1rem/1.4 Arial}</style><p>a</p>",
+            "font:bold 16px/1.4 Arial;font:bold 1rem",
+        ),
+        (
+            "<style>@font-face{font-family:F;src:url(x)}</style><p style='font-family:F,Arial'>a</p>",
+            "@media screen{@font-face{font-family:F;src:url(x)}}",
+        ),
+        (
+            "<table width=300 style='margin:0 auto'><tr><td>a</table>",
+            "<table align=\"center\" width=300",
+        ),
+        (
+            "<img src=a.png style='width:120px;height:40px'>",
+            "<img width=\"120\" height=\"40\" src=a.png",
+        ),
+        ("<img src=a.png width='120px'>", "width='120'>"),
+        (
+            "<div style='max-height:0'>a</div>",
+            "max-height:0;mso-hide:all",
+        ),
+        (
+            "<p style='color:#123456'><a href='https://a.b' style='color:inherit'>a</a></p>",
+            "color:#123456;color:inherit",
+        ),
+        (
+            "<div style='background:linear-gradient(90deg, #123456 10%, #fff)'>a</div>",
+            "background-color:#123456;background:linear",
+        ),
+        (
+            "<div style='max-width:600px;margin:0 auto;padding:20px'>a</div>",
+            "width=\"640\" align=\"center\"><tr><td style=\"padding:20px\"><![endif]--><div",
+        ),
+        (
+            "<div style='text-align:center'><a href='https://a.b' style='padding:10px 20px;background:#123456'>a</a></div>",
+            "align=\"center\"><tr><td align=\"center\" style=\"text-align:center;padding:10px 20px;background-color:#123456\"><![endif]--><a",
+        ),
+        (
+            "<div style='font-family:Arial'><table><tr><td>a</table></div>",
+            "<!--[if mso]><style>\n#mso1{font-family:Arial}\n</style><![endif]-->",
+        ),
+    ] {
+        let f = fix(s);
+        assert!(f.html.contains(has), "{s}\n{}", f.html);
+        assert_eq!(f.left.breaks(), 0, "{s}\n{}", f.html);
+        assert_eq!(fix(&f.html).html, f.html, "once is enough: {s}");
+    }
+    let row = fix("<div style='display:flex;gap:16px'><div style='flex:1'>a</div><div style='flex:2'>b</div></div>").html;
+    assert!(
+        row.contains("width=\"33%\"")
+            && row.contains("padding:0 0 0 16px")
+            && row.contains("width=\"66%\""),
+        "{row}"
+    );
+    // What needs a choice stays as it is: half transparent colours, columns that may wrap, two links side by side.
+    for s in [
+        "<p style='color:rgba(0,0,0,.5)'>a</p>",
+        "<div style='width:300px'><p>x</p></div>",
+        "<p style='width:calc(100% - 2px)'>a</p>",
+    ] {
+        let f = fix(s);
+        assert!(
+            f.html
+                .contains(&s[s.find("style").unwrap()..s.rfind('>').unwrap() - 3]),
+            "{}",
+            f.html
+        );
+    }
+    let wrap = "<table width=400 cellpadding=0 cellspacing=0><tr><td><div style='display:inline-block;width:300px'>a</div><div style='display:inline-block;width:300px'>b</div></td></tr></table>";
+    assert!(!fix(wrap).html.contains("<td width"), "{}", fix(wrap).html);
+    // Nothing goes into a comment that is for Outlook already, and nothing changes in a clean email.
+    assert!(
+        !fix("<!--[if mso]><div style='padding:20px'>a</div><![endif]-->").html[14..]
+            .contains("<!--[if")
+    );
+    assert_eq!(left("<p style='line-height:1.6'>a</p>"), [""; 0]);
+    let fine = include_str!("mail/plain.html");
+    assert_eq!(fix(fine).left.breaks(), 0);
 }

@@ -18,6 +18,13 @@ function wasmOutput(input) {
   return [0, 1].map((slot) => Buffer.from(new Uint8Array(runtime.memory.buffer, runtime.out(slot), runtime.len(slot))));
 }
 
+function wasmFix(input) {
+  const address = runtime.room(input.length);
+  new Uint8Array(runtime.memory.buffer, address, input.length).set(input);
+  runtime.fix();
+  return [0, 1].map((slot) => Buffer.from(new Uint8Array(runtime.memory.buffer, runtime.out(slot), runtime.len(slot))));
+}
+
 const cases = ["divs", "hybrid", "nested", "plain", "receipt"].map((name) => ({
   name, bytes: readFileSync(new URL(`./mail/${name}.html`, import.meta.url)),
 }));
@@ -51,6 +58,11 @@ try {
     assert.equal(result.status, Number(expected.breaks > 0), result.stderr);
     assert.deepStrictEqual(actual, expected, name);
     assert.ok(html.equals(readFileSync(output)), `${name}: preview HTML differs`);
+    unlinkSync(output);
+    const corrected = spawnSync(binary, ["-", "--json", "--fix", output], { input: bytes, encoding: "utf8", timeout: 15000 });
+    const [report, email] = wasmFix(bytes);
+    assert.deepStrictEqual(JSON.parse(report).fixed, JSON.parse(corrected.stdout).fixed, name);
+    assert.ok(email.equals(readFileSync(output)), `${name}: corrected email differs`);
     unlinkSync(output);
   }
 } finally {

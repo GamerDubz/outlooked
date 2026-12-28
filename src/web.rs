@@ -1,5 +1,5 @@
 //! What the web page calls. It writes a file to `room(len)`, calls `make`, and reads `out(0..4)`: the findings as JSON, the
-//! page as Outlook shows it, the email as it is, and the email made safe to show. `make(1)` lets both load pictures from the web.
+//! page as Outlook shows it, the email as it is, and the email made safe to show. After `fix`, 0 says what was corrected and 1 is the corrected email. `make(1)` lets both load pictures from the web.
 
 use crate::{json::quote, mail, remote, show_with};
 use std::cell::RefCell;
@@ -25,6 +25,21 @@ pub extern "C" fn make(images: u32) {
             [s.json(""), s.html, h, safe]
         }
         Err(e) => [format!("{{\"error\":{}}}", quote(&e)), String::new(), String::new(), String::new()],
+    });
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn fix() {
+    OUT.set(match mail::html(&IN.take()) {
+        Ok(h) => {
+            let f = crate::fix::fix(&h);
+            [f.json(""), f.html, String::new(), String::new()]
+        }
+        Err(e) => [
+            format!("{{\"error\":{}}}", quote(&e)),
+            String::new(),
+            String::new(),
+            String::new(),
+        ],
     });
 }
 #[unsafe(no_mangle)]

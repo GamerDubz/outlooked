@@ -7,46 +7,252 @@ use crate::remote;
 
 /// 2: the layout breaks; 1: it looks different; 0: good to know.
 const FACTS: &[(&str, u8, &str, &str)] = &[
-    ("flex", 2, "flex and grid are ignored: the items stand below each other", "use a table with one row and a cell for each column"),
-    ("columns", 2, "inline-block is ignored: these blocks stand below each other", "put a table for Outlook around them: <!--[if mso]><table><tr><td><![endif]-->"),
-    ("float", 2, "float is ignored: the block takes the full width, in the normal order", "use table cells, or align=\"left\" on a table"),
-    ("position", 2, "position is ignored: the element stays in the normal order", "build the layout with tables"),
-    ("max-width", 2, "max-width on a block is ignored: it gets as wide as the window", "put a table of fixed width for Outlook around it: <!--[if mso]><table width=\"600\" align=\"center\"><tr><td><![endif]-->"),
-    ("block-width", 2, "width on a block is ignored: it gets as wide as its container", "set width on a table or a cell"),
-    ("image-size", 2, "sizes from CSS are ignored on images: it shows at the size of its file", "add width and height attributes, in numbers: <img width=\"600\" height=\"300\">"),
-    ("image-percent", 2, "a width attribute in % or px is ignored on images: it shows at the size of its file", "give the attribute as a plain number"),
-    ("image-wide", 2, "the image is wider than its cell and pushes the table open", "make its width attribute no larger than the cell"),
-    ("still-shown", 2, "this hidden text shows in Outlook", "add mso-hide:all to its style"),
-    ("svg", 2, "Outlook shows nothing for this tag", "use a PNG or JPG image"),
-    ("padding", 2, "padding on a block is ignored: Outlook only keeps it next to a border", "put the padding on a table cell"),
-    ("link-padding", 2, "padding on links is ignored: the button shrinks to its text", "put the background and the padding on the table cell around the link, or use a VML button for Outlook"),
-    ("auto-margin", 2, "margin:auto does not centre tables", "add align=\"center\" to the table"),
-    ("web-font", 1, "a font from @font-face turns into Times New Roman, whatever comes after it in the list", "wrap the @font-face rule in @media screen { }, which Outlook skips"),
-    ("times", 1, "fonts do not carry into tables: this text turns into Times New Roman", "set font-family on the table cells as well"),
-    ("link-inherit", 1, "color:inherit on a link is ignored: the link turns blue", "write the colour itself on the link"),
-    ("lost-colour", 1, "text colour does not carry into tables: this text turns black", "set color on the table cells as well"),
-    ("lost-size", 1, "text size does not carry into tables: this text goes back to 16px", "set font-size on the table cells as well"),
-    ("background-image", 1, "background images are not shown", "set a background colour as well, or draw the image with VML for Outlook"),
-    ("gradient", 1, "a background with a gradient is dropped, together with any colour in the same rule", "set background-color on its own, before the gradient"),
-    ("colour-format", 1, "Outlook does not read this colour: only #rrggbb, #rgb, rgb() and names", "write it as #rrggbb"),
-    ("radius", 1, "corners are square: border-radius is ignored", "accept square corners, or use a VML roundrect for Outlook"),
-    ("line-height", 1, "line-height without a unit is ignored", "write it in % or px: line-height:150%"),
-    ("unit", 1, "Outlook does not read this value and skips the rule", "use px, pt, em or %, without calc() and var()"),
-    ("row-padding", 1, "cells in one row share the largest top and bottom padding", "give all cells of the row the same top and bottom padding"),
-    ("html5-tag", 1, "this tag is not known: its styles are ignored and it does not start a new line", "use a table or a div inside it"),
-    ("form", 1, "form fields and buttons do not work: only their text may show", "link to a page with the form"),
-    ("margin-negative", 1, "negative margins are ignored", "build the layout without overlaps"),
-    ("inline-box", 1, "margin and padding on text are ignored", "use &nbsp; or a table cell for the space"),
-    ("image-space", 1, "margin and padding on images are ignored", "put the space on the cell around the image"),
-    ("image-height", 1, "with only one of width and height, Word stretches the image; reports about Outlook differ", "give both width and height"),
-    ("block-height", 1, "height on a block is ignored", "set height on a table cell"),
-    ("opacity", 1, "opacity and visibility are ignored: the element shows in full", "use a lighter colour, or display:none"),
-    ("effects", 1, "shadows, transforms, filters and animations are ignored", "check that it looks right without them"),
-    ("bullets", 1, "list-style and list margins are ignored: bullets stay, at Outlook's own distance", "build the list as a table if that matters"),
-    ("border-spacing", 1, "border-spacing is ignored", "use the cellspacing attribute"),
-    ("second-class", 1, "of several classes on one element Outlook only knows the first: these rules are lost", "put the class that matters for Outlook first, or use inline styles"),
-    ("selector", 0, "these selectors are skipped", "Outlook knows tag, .class, tag.class, #id and those with spaces between"),
-    ("media", 0, "@media and other @ rules are skipped: Outlook shows the desktop layout", ""),
+    (
+        "flex",
+        2,
+        "flex and grid are ignored: the items stand below each other",
+        "use a table with one row and a cell for each column",
+    ),
+    (
+        "columns",
+        2,
+        "inline-block is ignored: these blocks stand below each other",
+        "put a table for Outlook around them: <!--[if mso]><table><tr><td><![endif]-->",
+    ),
+    (
+        "float",
+        2,
+        "float is ignored: the block takes the full width, in the normal order",
+        "use table cells, or align=\"left\" on a table",
+    ),
+    (
+        "position",
+        2,
+        "position is ignored: the element stays in the normal order",
+        "build the layout with tables",
+    ),
+    (
+        "max-width",
+        2,
+        "max-width on a block is ignored: it gets as wide as the window",
+        "put a table of fixed width for Outlook around it: <!--[if mso]><table width=\"600\" align=\"center\"><tr><td><![endif]-->",
+    ),
+    (
+        "block-width",
+        2,
+        "width on a block is ignored: it gets as wide as its container",
+        "set width on a table or a cell",
+    ),
+    (
+        "image-size",
+        2,
+        "sizes from CSS are ignored on images: it shows at the size of its file",
+        "add width and height attributes, in numbers: <img width=\"600\" height=\"300\">",
+    ),
+    (
+        "image-percent",
+        2,
+        "a width attribute in % or px is ignored on images: it shows at the size of its file",
+        "give the attribute as a plain number",
+    ),
+    (
+        "image-wide",
+        2,
+        "the image is wider than its cell and pushes the table open",
+        "make its width attribute no larger than the cell",
+    ),
+    (
+        "still-shown",
+        2,
+        "this hidden text shows in Outlook",
+        "add mso-hide:all to its style",
+    ),
+    (
+        "svg",
+        2,
+        "Outlook shows nothing for this tag",
+        "use a PNG or JPG image",
+    ),
+    (
+        "padding",
+        2,
+        "padding on a block is ignored: Outlook only keeps it next to a border",
+        "put the padding on a table cell",
+    ),
+    (
+        "link-padding",
+        2,
+        "padding on links is ignored: the button shrinks to its text",
+        "put the background and the padding on the table cell around the link, or use a VML button for Outlook",
+    ),
+    (
+        "auto-margin",
+        2,
+        "margin:auto does not centre tables",
+        "add align=\"center\" to the table",
+    ),
+    (
+        "web-font",
+        1,
+        "a font from @font-face turns into Times New Roman, whatever comes after it in the list",
+        "wrap the @font-face rule in @media screen { }, which Outlook skips",
+    ),
+    (
+        "times",
+        1,
+        "fonts do not carry into tables: this text turns into Times New Roman",
+        "set font-family on the table cells as well",
+    ),
+    (
+        "link-inherit",
+        1,
+        "color:inherit on a link is ignored: the link turns blue",
+        "write the colour itself on the link",
+    ),
+    (
+        "lost-colour",
+        1,
+        "text colour does not carry into tables: this text turns black",
+        "set color on the table cells as well",
+    ),
+    (
+        "lost-size",
+        1,
+        "text size does not carry into tables: this text goes back to 16px",
+        "set font-size on the table cells as well",
+    ),
+    (
+        "background-image",
+        1,
+        "background images are not shown",
+        "set a background colour as well, or draw the image with VML for Outlook",
+    ),
+    (
+        "gradient",
+        1,
+        "a background with a gradient is dropped, together with any colour in the same rule",
+        "set background-color on its own, before the gradient",
+    ),
+    (
+        "colour-format",
+        1,
+        "Outlook does not read this colour: only #rrggbb, #rgb, rgb() and names",
+        "write it as #rrggbb",
+    ),
+    (
+        "radius",
+        1,
+        "corners are square: border-radius is ignored",
+        "accept square corners, or use a VML roundrect for Outlook",
+    ),
+    (
+        "line-height",
+        1,
+        "a line-height with a fraction and no unit is ignored",
+        "add a value for Outlook: line-height:1.5;mso-line-height-alt:150%",
+    ),
+    (
+        "unit",
+        1,
+        "Outlook does not read this value and skips the rule",
+        "use px, pt, em or %, without calc() and var()",
+    ),
+    (
+        "row-padding",
+        1,
+        "cells in one row share the largest top and bottom padding",
+        "give all cells of the row the same top and bottom padding",
+    ),
+    (
+        "html5-tag",
+        1,
+        "this tag is not known: its styles are ignored and it does not start a new line",
+        "use a table or a div inside it",
+    ),
+    (
+        "form",
+        1,
+        "form fields and buttons do not work: only their text may show",
+        "link to a page with the form",
+    ),
+    (
+        "margin-negative",
+        1,
+        "negative margins are ignored",
+        "build the layout without overlaps",
+    ),
+    (
+        "inline-box",
+        1,
+        "margin and padding on text are ignored",
+        "use &nbsp; or a table cell for the space",
+    ),
+    (
+        "image-space",
+        1,
+        "margin and padding on images are ignored",
+        "put the space on the cell around the image",
+    ),
+    (
+        "image-height",
+        1,
+        "with only one of width and height, Word stretches the image; reports about Outlook differ",
+        "give both width and height",
+    ),
+    (
+        "block-height",
+        1,
+        "height on a block is ignored",
+        "set height on a table cell",
+    ),
+    (
+        "opacity",
+        1,
+        "opacity and visibility are ignored: the element shows in full",
+        "use a lighter colour, or display:none",
+    ),
+    (
+        "effects",
+        1,
+        "shadows, transforms, filters and animations are ignored",
+        "check that it looks right without them",
+    ),
+    (
+        "bullets",
+        1,
+        "list-style and list margins are ignored: bullets stay, at Outlook's own distance",
+        "build the list as a table if that matters",
+    ),
+    (
+        "border-spacing",
+        1,
+        "border-spacing is ignored",
+        "use the cellspacing attribute",
+    ),
+    (
+        "second-class",
+        1,
+        "of several classes on one element Outlook only knows the first: these rules are lost",
+        "put the class that matters for Outlook first, or use inline styles",
+    ),
+    (
+        "scaled",
+        0,
+        "on a display set to 125 % or more this attribute comes out smaller than everything around it",
+        "give the size in CSS: style=\"height:40px\" or \"padding:10px\"; --scale 125 shows the difference",
+    ),
+    (
+        "selector",
+        0,
+        "these selectors are skipped",
+        "Outlook knows tag, .class, tag.class, #id and those with spaces between",
+    ),
+    (
+        "media",
+        0,
+        "@media and other @ rules are skipped: Outlook shows the desktop layout",
+        "",
+    ),
 ];
 
 #[derive(Debug, Clone)]
@@ -62,7 +268,7 @@ impl Found {
 }
 
 #[derive(PartialEq, Clone, Copy)]
-enum Kind {
+pub(crate) enum Kind {
     Block,
     Text,
     Table,
@@ -74,9 +280,9 @@ enum Kind {
 }
 
 #[derive(Default, Clone)]
-struct Look(Vec<(String, String)>);
+pub(crate) struct Look(Vec<(String, String)>);
 impl Look {
-    fn get(&self, k: &str) -> Option<&str> {
+    pub(crate) fn get(&self, k: &str) -> Option<&str> {
         self.0.iter().find(|p| p.0 == k).map(|p| p.1.as_str())
     }
     fn set(&mut self, k: &str, v: impl Into<String>) {
@@ -86,7 +292,7 @@ impl Look {
         }
     }
     /// A length in pixels; em counts as 16.
-    fn px(&self, k: &str) -> f32 {
+    pub(crate) fn px(&self, k: &str) -> f32 {
         match self.get(k).and_then(length) {
             Some((n, "px")) => n,
             Some((n, "em")) => n * 16.0,
@@ -97,7 +303,7 @@ impl Look {
 
 /// What the surroundings hand down.
 #[derive(Clone, Copy)]
-struct Around {
+pub(crate) struct Around {
     align: &'static str,
     /// Width of the cell or table, where it is known.
     room: Option<f32>,
@@ -117,17 +323,33 @@ enum LineShift {
     Length(f32, &'static str),
 }
 
-const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+/// How the outermost element finds the page.
+pub(crate) const OUTSIDE: Around = Around {
+    align: "left",
+    room: None,
+    out: [false; 3],
+    set: [false; 3],
+    held: None,
+    line_shift: None,
+    painted: false,
+};
 
-struct Show<'a> {
+pub(crate) const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+pub(crate) struct Show<'a> {
     doc: &'a Doc,
-    sheet: Sheet,
+    pub(crate) sheet: Sheet,
     o: String,
     found: Vec<Found>,
     /// The colours of the page and of the cells around, the innermost last.
     ground: Vec<String>,
     images: bool,
     remote: usize,
+    /// What sizes that count in dots of the screen are multiplied with.
+    dots: f32,
+    /// The element that is looked at, and every element that something was found about.
+    at: usize,
+    pub(crate) marks: Vec<(&'static str, usize)>,
 }
 
 pub struct Shown {
@@ -145,49 +367,98 @@ pub fn show(html: &str) -> Shown {
 }
 /// `images` says whether the page may load pictures from the web.
 pub fn show_with(html: &str, images: bool) -> Shown {
+    show_at(html, images, 100)
+}
+/// `scale` is that of the display in percent. Word takes some attributes for dots of the screen, so they do not grow with the rest.
+pub fn show_at(html: &str, images: bool, scale: u32) -> Shown {
     let doc = parse(html);
-    let sheet = css::sheet(&doc);
-    let mut s = Show { doc: &doc, sheet, o: String::with_capacity(html.len() * 2), found: vec![], ground: vec![], images, remote: 0 };
-    s.o += &format!("<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{}\"><meta name=\"referrer\" content=\"no-referrer\"><style>", remote::policy(images));
-    s.o += RESET;
-    s.o += "</style></head>";
-    for (sel, line) in std::mem::take(&mut s.sheet.skipped) {
-        // Rules for other programs, and states that a picture cannot show, are not worth a word.
-        if sel.starts_with('@') {
-            s.note("media", line, &sel);
-        } else if !sel.contains([':', '[']) && !sel.contains("u + ") && !sel.contains("u+") && sel != "*" {
-            s.note("selector", line, &sel);
+    let mut s = Show::new(&doc);
+    (s.images, s.dots) = (images, 100.0 / scale.max(1) as f32);
+    s.page();
+    Shown {
+        html: s.o,
+        found: s.found,
+        remote: s.remote,
+    }
+}
+
+impl<'a> Show<'a> {
+    pub(crate) fn new(doc: &'a Doc) -> Self {
+        Show {
+            doc,
+            sheet: css::sheet(doc),
+            o: String::new(),
+            found: vec![],
+            ground: vec![],
+            images: false,
+            remote: 0,
+            dots: 1.0,
+            at: 0,
+            marks: vec![],
         }
     }
-    let body = (1..doc.nodes.len()).find(|&i| doc.nodes[i].tag == "body");
-    let mut a = Around { align: "left", room: None, out: [false; 3], set: [false; 3], held: None, line_shift: None, painted: false };
-    match body {
-        Some(b) => {
-            let l = s.look(b, Kind::Block, &a);
-            let mut css = String::new();
-            let ground = s.back(&l, doc.nodes[b].attr("bgcolor"), &mut css);
-            s.ground.extend(ground);
-            for k in SIDES.map(|s| format!("margin-{s}")) {
-                if let Some(v) = l.get(&k) {
-                    css += &format!("{k}:{v};");
-                }
+    /// Does the page count padding into every width?
+    pub(crate) fn boxed(&self) -> bool {
+        self.doc.styles.iter().any(|(s, ..)| {
+            s.replace(char::is_whitespace, "")
+                .contains("box-sizing:border-box")
+        })
+    }
+    pub(crate) fn page(&mut self) {
+        let (doc, images) = (self.doc, self.images);
+        let s = self;
+        s.o += &format!(
+            "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"{}\"><meta name=\"referrer\" content=\"no-referrer\"><style>",
+            remote::policy(images)
+        );
+        s.o += RESET;
+        s.o += "</style></head>";
+        for (sel, line) in std::mem::take(&mut s.sheet.skipped) {
+            // Rules for other programs, and states that a picture cannot show, are not worth a word.
+            if sel.starts_with('@') {
+                s.note("media", line, &sel);
+            } else if !sel.contains([':', '['])
+                && !sel.contains("u + ")
+                && !sel.contains("u+")
+                && sel != "*"
+            {
+                s.note("selector", line, &sel);
             }
-            s.words(&l, &mut css, &mut a);
-            s.tag("body", &css, "");
         }
-        None => s.o += "<body>",
+        let body = (1..doc.nodes.len()).find(|&i| doc.nodes[i].tag == "body");
+        let mut a = OUTSIDE;
+        match body {
+            Some(b) => {
+                let l = s.look(b, Kind::Block, &a);
+                let mut css = String::new();
+                let ground = s.back(&l, doc.nodes[b].attr("bgcolor"), &mut css);
+                s.ground.extend(ground);
+                for k in SIDES.map(|s| format!("margin-{s}")) {
+                    if let Some(v) = l.get(&k) {
+                        css += &format!("{k}:{v};");
+                    }
+                }
+                s.words(&l, &mut css, &mut a);
+                s.tag("body", &css, "");
+            }
+            None => s.o += "<body>",
+        }
+        s.kids(body.unwrap_or(0), a);
+        s.o += "</body></html>";
+        s.found.sort_by_key(|f| {
+            (
+                std::cmp::Reverse(f.fact().0),
+                FACTS.iter().position(|x| x.0 == f.code),
+            )
+        });
     }
-    s.kids(body.unwrap_or(0), a);
-    s.o += "</body></html>";
-    s.found.sort_by_key(|f| (std::cmp::Reverse(f.fact().0), FACTS.iter().position(|x| x.0 == f.code)));
-    Shown { html: s.o, found: s.found, remote: s.remote }
 }
 
 fn html(t: &str) -> String {
     t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-fn kind(tag: &str) -> Kind {
+pub(crate) fn kind(tag: &str) -> Kind {
     match tag {
         "div" | "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "dl" | "dt" | "dd" | "blockquote" | "pre" | "center" | "address" | "form" | "body" | "hr" | "fieldset" | "" | "html" => Kind::Block,
         "table" => Kind::Table,
@@ -201,6 +472,7 @@ fn kind(tag: &str) -> Kind {
 
 impl Show<'_> {
     fn note(&mut self, code: &'static str, line: usize, example: &str) {
+        self.marks.push((code, self.at));
         match self.found.iter_mut().find(|f| f.code == code) {
             Some(f) => {
                 if !f.lines.contains(&line) {
@@ -219,12 +491,41 @@ impl Show<'_> {
         }
         self.o.push('>');
     }
+    /// How far hair spaces that only Outlook reads lift the text of a link, as React Email writes its buttons.
+    fn lifted(&self, id: usize) -> Option<f32> {
+        let n = &self.doc.nodes[id];
+        if n.tag == "i"
+            && n.secret
+            && let Some(s) = n.attr("style").filter(|s| s.contains("mso-font-width"))
+        {
+            return Some(
+                css::decls(s, 0)
+                    .iter()
+                    .find(|d| d.prop == "mso-text-raise")
+                    .and_then(|d| length(&d.value))
+                    .map_or(0.0, |v| v.0),
+            );
+        }
+        n.kids
+            .iter()
+            .filter_map(|&k| self.lifted(k))
+            .reduce(f32::max)
+    }
+    /// Is it in a cell with padding for Outlook only? Then that stands in for its own.
+    fn padded(&self, id: usize) -> bool {
+        let up = &self.doc.nodes[self.doc.nodes[id].up];
+        matches!(up.tag.as_str(), "td" | "th")
+            && up.attr("style").is_some_and(|s| {
+                up.secret && s.contains("padding") || s.contains("mso-padding-alt")
+            })
+    }
     fn elements(&self, id: usize) -> usize {
         self.doc.nodes[id].kids.iter().filter(|&&k| !self.doc.nodes[k].tag.is_empty() || !self.doc.nodes[k].text.trim().is_empty()).count()
     }
 
     /// The styles of an element that Word keeps.
-    fn look(&mut self, id: usize, kind: Kind, a: &Around) -> Look {
+    pub(crate) fn look(&mut self, id: usize, kind: Kind, a: &Around) -> Look {
+        self.at = id;
         let (doc, mut l) = (self.doc, Look::default());
         let n = &doc.nodes[id];
         if kind != Kind::Strange && let Some(c) = n.attr("class") {
@@ -241,17 +542,30 @@ impl Show<'_> {
             l.set("display", "none");
             return l;
         }
+        // What only Outlook reads, and a line height with a fraction, which needs it.
+        let mut alt: [Option<String>; 4] = [None, None, None, None];
+        let mut fraction: Option<(usize, String)> = None;
         for d in all {
             let (v, low) = (d.value.as_str(), d.value.to_ascii_lowercase());
             let shown = || format!("{}:{}", d.prop, d.value);
-            let mut say = |code| self.note(code, d.line, &shown());
-            let nothing = matches!(low.as_str(), "" | "0" | "0px" | "none" | "auto" | "normal" | "inherit" | "initial" | "unset");
+            // A value before it that Word reads stands in for one that it does not.
+            let mut say = |code| {
+                if !d.had || !matches!(code, "colour-format" | "unit" | "link-inherit") {
+                    self.note(code, d.line, &shown())
+                }
+            };
+            let nothing = matches!(
+                low.as_str(),
+                "" | "0" | "0px" | "none" | "auto" | "normal" | "inherit" | "initial" | "unset"
+            );
             // A name of a side at the end: margin-top, border-left-color.
             let (base, side) = d.prop.split_once('-').unwrap_or((&d.prop, ""));
             match d.prop.as_str() {
                 "color" if low == "inherit" && n.tag == "a" && n.attr("href").is_some() => {
                     say("link-inherit");
-                    l.set("color", "#0000ff");
+                    if !d.had {
+                        l.set("color", "#0000ff");
+                    }
                 }
                 "color" if low == "inherit" => l.set("color", low),
                 "color" => match colour(v) {
@@ -305,14 +619,31 @@ impl Show<'_> {
                 "font-variant" if low == "small-caps" => l.set("font-variant", low),
                 "line-height" if low == "normal" => l.set("line-height", low),
                 "line-height" => match length(&low) {
-                    Some((n, "px")) if n != 0.0 && !low.ends_with(|c: char| c.is_ascii_alphabetic()) => {
-                        if kind != Kind::Text && kind != Kind::Image {
-                            say("line-height");
-                        }
+                    // Whole numbers it knows.
+                    Some((n, "px"))
+                        if n > 0.0
+                            && n.fract() == 0.0
+                            && !low.ends_with(|c: char| c.is_ascii_alphabetic()) =>
+                    {
+                        l.set("line-height", format!("{}%", n * 100.0));
+                        fraction = None;
                     }
-                    Some(_) => l.set("line-height", low),
+                    Some((n, "px"))
+                        if n != 0.0 && !low.ends_with(|c: char| c.is_ascii_alphabetic()) =>
+                    {
+                        l.set("line-height", "normal");
+                        fraction = Some((d.line, shown()));
+                    }
+                    Some(_) => {
+                        l.set("line-height", low);
+                        fraction = None;
+                    }
                     None => say("unit"),
                 },
+                "mso-line-height-alt" if length(&low).is_some() => alt[0] = Some(low),
+                "mso-padding-alt" if matches!(kind, Kind::Cell | Kind::Table) => alt[3] = Some(low),
+                "mso-margin-top-alt" if length(&low).is_some() => alt[1] = Some(low),
+                "mso-margin-bottom-alt" if length(&low).is_some() => alt[2] = Some(low),
                 "mso-line-height-rule" => l.set("rule", low),
                 "text-align" if matches!(low.as_str(), "left" | "right" | "center" | "justify") => l.set("text-align", low),
                 "text-decoration" | "text-decoration-line" => l.set("text-decoration", if low.contains("underline") { "underline" } else if low.contains("line-through") { "line-through" } else { "none" }),
@@ -410,6 +741,34 @@ impl Show<'_> {
                     }
                 }
                 _ => {}
+            }
+        }
+        let [line, top, bottom, padding] = alt;
+        if let Some(p) = padding {
+            let w = words(&p);
+            for (i, s) in SIDES.iter().enumerate() {
+                let k = match w.len() {
+                    1 => 0,
+                    2 => i % 2,
+                    3 => [0, 1, 2, 1][i],
+                    _ => i,
+                };
+                if let Some((n, u)) = w.get(k).and_then(|v| length(v)) {
+                    l.set(&format!("padding-{s}"), format!("{n}{u}"));
+                }
+            }
+        }
+        match (line, fraction) {
+            (Some(v), Some(_)) => l.set("line-height", v),
+            (Some(v), None) if l.get("line-height").is_none() => l.set("line-height", v),
+            (None, Some((line, shown))) if kind != Kind::Text && kind != Kind::Image => {
+                self.note("line-height", line, &shown)
+            }
+            _ => {}
+        }
+        for (k, v) in [("margin-top", top), ("margin-bottom", bottom)] {
+            if let Some((n, u)) = v.as_deref().and_then(length) {
+                l.set(k, format!("{n}{u}"));
             }
         }
         l
@@ -535,6 +894,7 @@ impl Show<'_> {
             if !n.text.trim().is_empty() {
                 for (i, code) in ["times", "lost-colour", "lost-size"].into_iter().enumerate() {
                     if a.out[i] && !a.set[i] {
+                        self.at = id;
                         self.note(code, n.line, n.text.trim());
                     }
                 }
@@ -598,8 +958,16 @@ impl Show<'_> {
                         }
                     } else if list && l.get(&format!("margin-{s}")).is_some() {
                         self.note("bullets", n.line, &format!("margin-{s}"));
-                    } else if pad > 0.0 && !list {
+                    } else if pad > 0.0 && !list && !self.padded(id) {
                         self.note("padding", n.line, &format!("padding-{s}:{pad}px"));
+                    }
+                    // A table ends the paragraph that it stands in, and with it its margins.
+                    if t == "p"
+                        && n.end.is_none()
+                        && n.kids.is_empty()
+                        && doc.nodes.get(id + 1).is_some_and(|k| k.tag == "table")
+                    {
+                        m = Some("0px".into());
                     }
                     if let Some(m) = m.filter(|_| !list) {
                         css += &format!("margin-{s}:{m};");
@@ -629,6 +997,29 @@ impl Show<'_> {
                     n.attr("color").and_then(colour).iter().for_each(|c| css += &format!("color:{c};"));
                     size.iter().for_each(|s| css += &format!("font-size:{s}px;"));
                 }
+                if t == "i"
+                    && n.secret
+                    && let Some(p) = n
+                        .attr("style")
+                        .and_then(|s| {
+                            css::decls(s, 0)
+                                .into_iter()
+                                .find(|d| d.prop == "mso-font-width")
+                        })
+                        .and_then(|d| length(&d.value))
+                        .filter(|p| p.1 == "%" && p.0 > 0.0)
+                {
+                    let spaces: usize = n
+                        .kids
+                        .iter()
+                        .map(|&k| doc.nodes[k].text.matches('\u{200A}').count())
+                        .sum();
+                    self.o += &format!(
+                        "<span style=\"display:inline-block;width:{:.3}em\"></span>",
+                        spaces as f32 * 0.000825 * p.0
+                    );
+                    return;
+                }
                 self.words(&l, &mut css, &mut a);
                 self.back(&l, None, &mut css);
                 // Text has one border all round, or none.
@@ -637,7 +1028,11 @@ impl Show<'_> {
                     css += &all;
                 }
                 let space = |b: &str| SIDES.iter().any(|s| l.px(&format!("{b}-{s}")) > 0.0);
-                if t == "a" && space("padding") {
+                if t == "a" && space("padding") && self.padded(id) {
+                    // The cell is the button.
+                } else if let Some(up) = self.lifted(id).filter(|_| t == "a") {
+                    css += &format!("display:inline-block;padding:{}px 0;", up / 2.0);
+                } else if t == "a" && space("padding") {
                     self.note("link-padding", n.line, "padding on <a>");
                 } else if space("padding") || l.px("margin-left") > 0.0 || l.px("margin-right") > 0.0 {
                     self.note("inline-box", n.line, &format!("<{t}>"));
@@ -703,11 +1098,28 @@ impl Show<'_> {
         if l.get("border-collapse") == Some("collapse") {
             css += "border-collapse:collapse;";
         } else {
-            css += &format!("border-spacing:{}px;", number("cellspacing").unwrap_or(2.0));
+            css += &format!(
+                "border-spacing:{}px;",
+                number("cellspacing").map_or(2.0, |n| n * self.dots)
+            );
+        }
+        if let Some(k) = ["cellspacing", "cellpadding"]
+            .into_iter()
+            .find(|k| number(k).is_some_and(|n| n > 1.0))
+        {
+            self.note("scaled", n.line, &format!("{k}=\"{}\"", number(k).unwrap()));
         }
         // Padding on the table goes to its cells.
-        let pad = SIDES.map(|s| if l.get(&format!("padding-{s}")).is_some() { l.px(&format!("padding-{s}")) } else { number("cellpadding").unwrap_or(1.0) });
-        let line = n.attr("border").map_or(0.0, |v| v.trim().parse::<f32>().unwrap_or(1.0));
+        let pad = SIDES.map(|s| {
+            if l.get(&format!("padding-{s}")).is_some() {
+                l.px(&format!("padding-{s}"))
+            } else {
+                number("cellpadding").map_or(1.0, |n| n * self.dots)
+            }
+        });
+        let line = n
+            .attr("border")
+            .map_or(0.0, |v| v.trim().parse::<f32>().unwrap_or(1.0));
         if line > 0.0 {
             css += &format!("border:{line}px outset #808080;");
         }
@@ -745,7 +1157,26 @@ impl Show<'_> {
         let deep = self.ground.len();
         let ground = self.back(&l, n.attr("bgcolor"), &mut css);
         self.ground.extend(ground);
-        let high = |l: &Look, n: &crate::dom::Node| l.get("height").and_then(length).or(n.attr("height").and_then(length)).filter(|h| h.1 == "px" && h.0 > 0.0);
+        let dots = self.dots;
+        let high = |l: &Look, n: &crate::dom::Node| {
+            l.get("height")
+                .and_then(length)
+                .or(n.attr("height").and_then(length).map(|h| (h.0 * dots, h.1)))
+                .filter(|h| h.1 == "px" && h.0 > 0.0)
+        };
+        let small = |l: &Look, n: &crate::dom::Node| {
+            l.get("height").is_none()
+                && n.attr("height")
+                    .and_then(length)
+                    .is_some_and(|h| h.1 == "px" && h.0 > 1.0)
+        };
+        if small(&l, n) {
+            self.note(
+                "scaled",
+                n.line,
+                &format!("height=\"{}\"", n.attr("height").unwrap()),
+            );
+        }
         if let Some((h, _)) = high(&l, n) {
             css += &format!("height:{h}px;");
         }
@@ -779,20 +1210,34 @@ impl Show<'_> {
             if lined && border == [0.0; 4] {
                 css += "border:1px inset #808080;";
             }
-            css += &format!("padding:{}px {}px {}px {}px;box-sizing:border-box;", p[0], p[1], p[2], p[3]);
-            let wide = l.get("width").map(String::from).or(n.attr("width").and_then(length).map(|(n, u)| format!("{n}{u}")));
-            b.held = b.room.filter(|_| wide.is_none());
+            css += &format!(
+                "padding:{}px {}px {}px {}px;box-sizing:border-box;",
+                p[0], p[1], p[2], p[3]
+            );
+            let wide = l.get("width").map(String::from).or(n
+                .attr("width")
+                .and_then(length)
+                .map(|(n, u)| format!("{n}{u}")));
+            b.held = b.room.filter(|_| wide.is_none()).map(|r| r - p[1] - p[3]);
             b.room = None;
             if let Some(w) = wide {
                 css += &format!("width:{w};");
                 if let Some((n, "px")) = length(&w) {
-                    b.held = Some(n);
+                    b.held = Some(n - p[1] - p[3]);
                     b.room = Some(n - p[1] - p[3]);
                 } else if let Some((n, "%")) = length(&w) {
                     b.held = a.room.map(|r| r * n / 100.0);
                 }
             } else if n.up != 0 && doc.nodes[id].kids.iter().filter(|&&k| matches!(doc.nodes[k].tag.as_str(), "td" | "th")).count() == 1 {
                 b.room = a.room.map(|r| r - p[1] - p[3]);
+            }
+            if small(&l, n) {
+                self.at = c;
+                self.note(
+                    "scaled",
+                    n.line,
+                    &format!("height=\"{}\"", n.attr("height").unwrap()),
+                );
             }
             if let Some((h, _)) = high(&l, n) {
                 css += &format!("height:{h}px;");
@@ -878,10 +1323,40 @@ impl Show<'_> {
         let fill = n.kids.iter().map(|&k| &doc.nodes[k]).find(|k| k.tag == "v:fill" || k.tag == "v:imagedata");
         let get = |k: &str| fill.and_then(|f| f.attr(k)).or(n.attr(k));
         let style = css::decls(n.attr("style").unwrap_or(""), n.line);
-        let of = |k: &str| style.iter().rev().find(|d| d.prop == k).map(|d| d.value.to_ascii_lowercase());
-        let size = |k: &str| of(k).and_then(|v| length(&v)).filter(|l| l.1 != "%" && l.0 > 0.0).map(|l| l.0 * if l.1 == "em" { 16.0 } else { 1.0 });
-        let no = |v: Option<&str>| matches!(v.map(|v| v.to_ascii_lowercase()).as_deref(), Some("f" | "false"));
-        let fits = n.kids.iter().any(|&k| doc.nodes[k].attr("style").is_some_and(|s| s.contains("mso-fit-shape-to-text")));
+        let of = |k: &str| {
+            style
+                .iter()
+                .rev()
+                .find(|d| d.prop == k)
+                .map(|d| d.value.to_ascii_lowercase())
+        };
+        let dots = self.dots;
+        let size = |k: &str| {
+            of(k)
+                .filter(|v| !v.is_empty())
+                .and_then(|v| length(&v).map(|l| (l, v.trim().ends_with("px"))))
+                .filter(|(l, _)| l.1 != "%" && l.0 > 0.0)
+                .map(|(l, px)| {
+                    l.0 * if l.1 == "em" {
+                        16.0
+                    } else if px {
+                        dots
+                    } else {
+                        1.0
+                    }
+                })
+        };
+        let no = |v: Option<&str>| {
+            matches!(
+                v.map(|v| v.to_ascii_lowercase()).as_deref(),
+                Some("f" | "false")
+            )
+        };
+        let fits = n.kids.iter().any(|&k| {
+            doc.nodes[k]
+                .attr("style")
+                .is_some_and(|s| s.contains("mso-fit-shape-to-text"))
+        });
         let (w, h) = (size("width"), size("height"));
         let mut css = w.map_or(if of("mso-width-percent").is_some() { "width:100%;".into() } else { String::new() }, |w| format!("width:{w}px;"));
         if let Some(h) = h {
@@ -954,6 +1429,33 @@ impl Shown {
             })
             .collect();
         format!(r#"{{"file":{},"breaks":{},"web_images":{},"findings":[{}]}}"#, quote(name), self.breaks(), self.remote, l.join(","))
+    }
+    /// One line for each place, as GitHub Actions shows them next to the code.
+    pub fn github(&self, name: &str) -> String {
+        let safe = |t: &str| {
+            t.replace('%', "%25")
+                .replace('\r', "%0D")
+                .replace('\n', "%0A")
+        };
+        let mut o = String::new();
+        for f in &self.found {
+            let (level, text, fix) = f.fact();
+            for l in &f.lines {
+                let fix = if fix.is_empty() {
+                    String::new()
+                } else {
+                    format!("\nfix: {fix}")
+                };
+                o += &format!(
+                    "::{} file={},line={l},title=outlooked {}::{}\n",
+                    ["notice", "warning", "error"][level as usize],
+                    safe(name).replace(':', "%3A").replace(',', "%2C"),
+                    f.code,
+                    safe(&format!("{text}{fix}"))
+                );
+            }
+        }
+        o
     }
     pub fn text(&self, name: &str) -> String {
         let count = |n: u8| self.found.iter().filter(|f| f.fact().0 == n).count();

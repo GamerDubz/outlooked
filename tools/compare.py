@@ -16,14 +16,6 @@ for(const e of document.images){const b=e.getBoundingClientRect();o.push({t:'/',
 parent.postMessage([INDEX,o],'*')}</script></body>"""
 hexa = lambda c: "auto" if c == "auto" else "#%02x%02x%02x" % tuple(int(float(v)) for v in re.findall(r"[\d.]+", c)[:3])
 
-def asked(source, dpi):
-    """The email with its pictures inside, and with the sizes that Word saw. Word takes the height, cellspacing and cellpadding attributes and the
-    sizes of drawings for pixels of the screen, so with a display at 125 % they come out smaller."""
-    small = lambda v: f"{float(v) * 96 / dpi:g}"
-    html = re.sub(r'(<t[dr]\b[^>]*?\bheight=")(\d+)(")', lambda m: m[1] + small(m[2]) + m[3], source)
-    html = re.sub(r'(\bcell(?:spacing|padding)=")(\d+)(")', lambda m: m[1] + small(m[2]) + m[3], html)
-    return re.sub(r"<v:[^>]*>", lambda t: re.sub(r"([\d.]+)px", lambda m: small(m[1]) + "px", t[0]), html)
-
 def inline(html):
     def data(m):
         path = Path(m[1].removeprefix("file:///"))
@@ -37,9 +29,9 @@ def mine(files, width=700):
         for index, source in enumerate(files):
             rendered, given = Path(directory) / f"{index}.html", Path(directory) / f"{index}-in.html"
             dpi = json.loads(Path(source[:-4] + "json").read_text()).get("dpi", 96)
-            given.write_text(asked(Path(source).read_text(encoding="utf-8"), dpi), encoding="utf-8")
+            given.write_text(Path(source).read_text(encoding="utf-8"), encoding="utf-8")
             run = subprocess.run(
-                [os.path.abspath("target/release/outlooked.exe"), str(given), "-o", str(rendered)],
+                [os.path.abspath("target/release/outlooked.exe"), str(given), "--scale", str(round(dpi * 100 / 96)), "-o", str(rendered)],
                 capture_output=True, text=True, encoding="utf-8", timeout=30,
             )
             if run.returncode not in (0, 1):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 STEP = 17
 jobs = []
-for f in sorted(glob.glob("tools/cases?.py")):
+for f in sorted(glob.glob("tools/cases*.py")):
     # The cases that the file hands to probe().
     count = subprocess.run([sys.executable, "-c", "import sys,runpy;sys.path.insert(0,'tools');import probe;probe.probe=lambda c,*a:print(len(c));runpy.run_path(sys.argv[1])", f], capture_output=True, text=True, check=True)
     n = int(count.stdout)

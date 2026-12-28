@@ -8,6 +8,8 @@ pub struct Decl {
     pub value: String,
     pub important: bool,
     pub line: usize,
+    /// The same rule has a value before it that Word reads; that one stays.
+    pub had: bool,
 }
 
 /// `tag.class` or `#id`; empty parts fit anything.
@@ -40,8 +42,25 @@ pub fn decls(s: &str, mut line: usize) -> Vec<Decl> {
         if let Some((k, v)) = t.split_once(':') {
             let line = line + t[..t.len() - t.trim_start().len()].matches('\n').count();
             let v = v.trim();
-            let cut = v.rfind('!').filter(|&i| v[i + 1..].trim().eq_ignore_ascii_case("important"));
-            o.push(Decl { prop: k.trim().to_ascii_lowercase(), value: v[..cut.unwrap_or(v.len())].trim().into(), important: cut.is_some(), line });
+            let cut = v
+                .rfind('!')
+                .filter(|&i| v[i + 1..].trim().eq_ignore_ascii_case("important"));
+            let (prop, v, important) = (
+                k.trim().to_ascii_lowercase(),
+                v[..cut.unwrap_or(v.len())].trim(),
+                cut.is_some(),
+            );
+            let had = o.iter().any(|d: &Decl| {
+                (d.prop == prop || prop == "background" && d.prop == "background-color")
+                    && read(&d.value)
+            }) && !read(v);
+            o.push(Decl {
+                prop,
+                value: v.into(),
+                important,
+                line,
+                had,
+            });
         }
     };
     for (i, c) in s.char_indices() {
@@ -66,6 +85,18 @@ pub fn decls(s: &str, mut line: usize) -> Vec<Decl> {
     o
 }
 
+/// Does Word read all of this value? Not what only browsers know: functions, rem and the like.
+pub fn read(v: &str) -> bool {
+    words(v).iter().all(|w| {
+        if w.starts_with('#') || w.contains('(') {
+            return colour(w).is_some() || w.starts_with("url(");
+        }
+        !w.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+            || !w.contains(|c: char| c.is_ascii_digit())
+            || length(w.split('/').next().unwrap_or(w)).is_some()
+    })
+}
+
 /// The end of the block that opens at `s[at]`, which is `{`.
 fn block(s: &str, at: usize) -> usize {
     let mut deep = 0;
@@ -80,7 +111,7 @@ fn block(s: &str, at: usize) -> usize {
 
 pub fn sheet(doc: &Doc) -> Sheet {
     let mut o = Sheet::default();
-    for (text, first) in &doc.styles {
+    for (text, first, _) in &doc.styles {
         // Comments become blanks, so that lines stay right.
         let mut s = text.replace("<!--", "    ").replace("-->", "   ");
         while let Some(i) = s.find("/*") {
