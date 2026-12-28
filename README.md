@@ -20,8 +20,8 @@ Pictures from the web are not loaded until you ask, because loading them can tel
 
 ## Install
 
-Download the program for Windows, Linux or macOS from the [releases](https://github.com/GamerDubz/outlooked/releases), unpack it and run it.
-Or install it from [crates.io](https://crates.io/crates/outlooked) with Rust 1.99 or newer:
+Download the program for Windows or Linux from the [releases](https://github.com/GamerDubz/outlooked/releases), unpack it and run it.
+Or install it, also on a Mac, from [crates.io](https://crates.io/crates/outlooked) with Rust 1.99 or newer:
 
 ```
 cargo install outlooked
